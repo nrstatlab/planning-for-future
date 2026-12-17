@@ -50,6 +50,16 @@ async function settle(page) {
   if (MJ) await page.evaluate(() => (window.MathJax && MathJax.startup ? MathJax.startup.promise : null)).catch(() => {});
 }
 async function sideways(page) { return page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1); }
+// Plotly stacks its layers as several <svg class="main-svg">; only the bottom one may be
+// painted. A page-wide rule that gives an svg a background (the dark theme does, for the
+// course diagrams) would hide the whole figure under an empty panel.
+async function covered(page) {
+  return page.$$eval('.js-plotly-plot', (plots) => plots.filter((p) => p.offsetParent).flatMap((p) =>
+    [...p.querySelectorAll('svg.main-svg')].slice(1).filter((s) => {
+      const c = getComputedStyle(s).backgroundColor;
+      return c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c);
+    }).map(() => p.id || 'a figure')));
+}
 async function mjErrors(page) { return page.$$eval('mjx-merror, .MathJax_Error', (n) => n.map((x) => x.textContent)); }
 
 async function openDist(page, id) {
@@ -153,6 +163,8 @@ async function setParam(page, k, v) {
         await page.click('#at-sim-go');
         await page.waitForTimeout(150);
         if (await sideways(page)) fail(width + ' ' + scheme + ' ' + id + ': scrolls sideways');
+        const hid = await covered(page);
+        if (hid.length) fail(width + ' ' + scheme + ' ' + id + ': figure hidden under a painted layer: ' + [...new Set(hid)].join(', '));
         if (SHOTS && (width === 390 || width === 1280) && (id === 'normal' || id === 'tri-normal' || id === 'bivariate-poisson')) {
           await page.screenshot({ path: path.join(SHOTS, `atlas-${id}-${width}-${scheme}.png`), fullPage: true });
         }
