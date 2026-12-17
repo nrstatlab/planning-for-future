@@ -47,6 +47,7 @@ const PAGES = [
   ['allied',      '/statistics/economics/unit1.html'],
   ['guide',       '/guides/which-test.html'],
   ['calculator',  '/3d-statistics/index.html'],
+  ['atlas',       '/3d-statistics/atlas.html'],
   ['topics',      '/topics.html'],
   ['notfound',    '/404.html'],
   ['about',       '/about.html'],

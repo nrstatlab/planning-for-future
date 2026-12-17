@@ -117,3 +117,17 @@ time could reproduce it without external help.
   `tools/check_stats3d_page.js`. Every result links to the course section that teaches it, and
   uses the courses' definitions: the (n+1)p quartile rule, Spearman with the tie correction,
   and "reject" / "do not reject" H0.
+- **Distribution atlas** (owner, 17 December 2026): `3d-statistics/atlas.html`, under the 3D
+  Statistics menu. 43 bivariate and trivariate laws in phase 1 (normal and elliptical, lifetime,
+  gamma, beta/Pareto, copulas, discrete, trivariate); later phases add families until the atlas
+  passes the ~135 of the third-party page the owner showed us. That page is a list of features
+  only: never copy its code or wording and never name its author. Each law: sliders, 3-D surface,
+  contours, marginals, moments, conditionals and regression curves, a probability calculator,
+  a seeded simulation, formula, facts and "Learn this" links to course sections; the home view
+  also fits a bivariate normal (MLE, Mardia's tests) or bivariate Poisson to pasted data.
+  Mathematics in `assets/atlas-lib.js` (loads after `stats3d-lib.js`); page code `assets/atlas.js`.
+  Plotly is `plotly.js-dist-min@2.35.2` from jsDelivr, loaded on this page only. Checks:
+  `tools/check_atlas.js` (run by `build_all.sh`) against `tools/atlas_reference.json`
+  (regenerate with `tools/atlas_reference.py`, about 2 minutes), and `tools/check_atlas_page.js`
+  in a browser (needs `PLOTLY_FILE` and `MATHJAX_DIR` pointing at local copies). A new law needs
+  reference values, closed-form moments where they exist, and an exact sampler.

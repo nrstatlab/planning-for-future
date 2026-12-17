@@ -36,6 +36,7 @@ python3 tools/check_catalogue.py
 python3 tools/check_published.py
 python3 tools/check_no_raw_tex.py
 node tools/check_stats3d.js
+node tools/check_atlas.js
 python3 tools/check_markup.py
 python3 tools/check_titles.py
 python3 tools/check_practicals.py

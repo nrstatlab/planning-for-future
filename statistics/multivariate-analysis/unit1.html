@@ -137,6 +137,7 @@
         <a href="../../3d-statistics/index.html#inferential">Inferential statistics</a>
         <a href="../../3d-statistics/index.html#distributions">Compare with distributions</a>
         <a href="../../3d-statistics/index.html#curves">Curve fitting</a>
+        <a href="../../3d-statistics/atlas.html">Distribution atlas</a>
       </div>
     </details>
     <a class="sitenav-plain" href="../../topics.html">Topics A&ndash;Z</a>
@@ -710,6 +711,100 @@
     and what makes it the subject of the next unit.</p>
   </div>
 
+  <h3 id="generating-a-multivariate-normal-sample">Generating a Multivariate Normal Sample</h3>
+  <div class="formula">
+    <span class="label">THE CHOLESKY METHOD</span>
+    <p>A positive definite \(\boldsymbol\Sigma\) can be written \(\boldsymbol\Sigma = \mathbf{L}\mathbf{L}'\) with \(\mathbf{L}\)
+    lower triangular and positive on its diagonal (the Cholesky factor). Let \(\mathbf{Z} = (Z_1, \ldots, Z_p)'\) be independent
+    \(N(0, 1)\) variables, so that \(\mathbf{Z} \sim N_p(\mathbf{0}, \mathbf{I})\), and put</p>
+    \[ \mathbf{X} = \boldsymbol\mu + \mathbf{L}\mathbf{Z}. \]
+    <p>By Result (a) of section 3, \(\mathbf{X}\) is multivariate normal, with mean \(\boldsymbol\mu + \mathbf{L}\,\mathbf{0} = \boldsymbol\mu\)
+    and dispersion \(\mathbf{L}\,\mathbf{I}\,\mathbf{L}' = \boldsymbol\Sigma\). So independent standard normal numbers from a computer
+    become a sample from \(N_p(\boldsymbol\mu, \boldsymbol\Sigma)\).</p>
+    <p>For \(p = 2\), with \(\sigma_{11} = \sigma_1^2\), \(\sigma_{22} = \sigma_2^2\), \(\sigma_{12} = \rho\sigma_1\sigma_2\), matching
+    \(\mathbf{L}\mathbf{L}'\) with \(\boldsymbol\Sigma\) entry by entry gives</p>
+    \[ \mathbf{L} = \begin{pmatrix} \sigma_1 & 0 \\ \rho\,\sigma_2 & \sigma_2\sqrt{1 - \rho^2} \end{pmatrix}, \qquad
+       X_1 = \mu_1 + \sigma_1 Z_1, \quad X_2 = \mu_2 + \sigma_2\big(\rho Z_1 + \sqrt{1-\rho^2}\, Z_2\big). \]
+  </div>
+  <div class="example">
+    <span class="label">EXAMPLE 1.4 &mdash; ONE DRAW BY THE CHOLESKY METHOD</span>
+    <p><strong>Given.</strong> \(\boldsymbol\mu = (5, 8)'\) and \(\boldsymbol\Sigma = \begin{pmatrix}5 & 4\\ 4 & 5\end{pmatrix}\)
+    (the estimates of Example 1.3), and two standard normal numbers \(z_1 = 0.5\), \(z_2 = -1.2\).</p>
+    <p><strong>Asked.</strong> The corresponding draw \(\mathbf{x}\) from \(N_2(\boldsymbol\mu, \boldsymbol\Sigma)\).</p>
+    <p><strong>Step 1 &mdash; the Cholesky factor.</strong> \(l_{11} = \sqrt{\sigma_{11}} = \sqrt5 = 2.236068\);
+    \(l_{21} = \sigma_{12}/l_{11} = 4/\sqrt5 = 1.788854\);
+    \(l_{22} = \sqrt{\sigma_{22} - l_{21}^2} = \sqrt{5 - 16/5} = \sqrt{1.8} = 1.341641\).</p>
+    <p><strong>Step 2 &mdash; transform.</strong></p>
+    \[ x_1 = 5 + 2.236068 \times 0.5 = 5 + 1.118034 = 6.118034, \]
+    \[ x_2 = 8 + 1.788854 \times 0.5 + 1.341641 \times (-1.2) = 8 + 0.894427 - 1.609969 = 7.284458 . \]
+    <p><strong>Interpretation.</strong> The point \((6.118, 7.284)\) is one observation from the bivariate normal; repeating with fresh
+    pairs \((z_1, z_2)\) builds up a sample whose scatter has the elliptical shape set by \(\boldsymbol\Sigma\). The
+    <a href="../../3d-statistics/atlas.html#d-normal">Distribution Atlas</a> simulates its normal and Student \(t\) samples this way.</p>
+  </div>
+
+  <h2 id="6-checking-multivariate-normality-mardias-tests">6. Checking Multivariate Normality: Mardia's Tests</h2>
+  <div class="concept">
+    <p>Every exact test in this course assumes the sample comes from a multivariate normal distribution. Mardia (1970)
+    measured how far a sample departs from that assumption with two numbers that generalise the skewness and kurtosis
+    of one variable.</p>
+    <p>From a sample \(\mathbf{x}_1, \ldots, \mathbf{x}_n\) on \(p\) variables, take \(\bar{\mathbf{x}}\) and the maximum likelihood
+    estimate \(\hat{\boldsymbol\Sigma} = \mathbf{A}/n\) of section 5, and form for every pair \(i, j\)</p>
+    \[ g_{ij} = (\mathbf{x}_i - \bar{\mathbf{x}})'\,\hat{\boldsymbol\Sigma}^{-1}(\mathbf{x}_j - \bar{\mathbf{x}}). \]
+    <p>The diagonal value \(g_{ii}\) is the squared Mahalanobis distance of observation \(i\) from the mean. Then</p>
+    \[ b_{1,p} = \frac{1}{n^2}\sum_{i=1}^{n}\sum_{j=1}^{n} g_{ij}^3 \quad\text{(multivariate skewness)}, \qquad
+       b_{2,p} = \frac{1}{n}\sum_{i=1}^{n} g_{ii}^2 \quad\text{(multivariate kurtosis)}. \]
+    <p>For a normal population the skewness is 0 and the kurtosis is \(p(p+2)\) (8 when \(p = 2\)). A useful check on the
+    arithmetic: \(\sum_i g_{ii} = \operatorname{tr}\big(\hat{\boldsymbol\Sigma}^{-1}\mathbf{A}\big) = \operatorname{tr}\big(\hat{\boldsymbol\Sigma}^{-1} n\hat{\boldsymbol\Sigma}\big) = np\) always.</p>
+  </div>
+  <div class="formula">
+    <span class="label">THE TWO TESTS</span>
+    <p>To test \(H_0\): the sample comes from a \(p\)-variate normal distribution, for large \(n\):</p>
+    \[ \frac{n\,b_{1,p}}{6} \;\approx\; \chi^2_{p(p+1)(p+2)/6}, \qquad
+       z = \frac{b_{2,p} - p(p+2)}{\sqrt{8p(p+2)/n}} \;\approx\; N(0, 1). \]
+    <p>Reject \(H_0\) when the skewness statistic exceeds the upper \(\alpha\) point of its \(\chi^2\) distribution, or when \(|z| \gt z_{\alpha/2}\).
+    For \(p = 2\) the \(\chi^2\) has 4 degrees of freedom and \(z = (b_{2,2} - 8)/\sqrt{64/n}\). Both approximations need
+    \(n\) of about 20 or more (for kurtosis, more); with small samples the tests have little power.</p>
+  </div>
+  <div class="example">
+    <span class="label">EXAMPLE 1.5 &mdash; MARDIA'S TESTS FOR A BIVARIATE SAMPLE</span>
+    <p><strong>Given.</strong> Six observations on two variables:</p>
+    \[ (1, 2), \quad (2, 4), \quad (3, 3), \quad (4, 6), \quad (5, 5), \quad (11, 4). \]
+    <p><strong>Asked.</strong> \(b_{1,2}\), \(b_{2,2}\) and both tests at the 5% level. (Six observations are far too few for the
+    approximations; the example is small so that every number can be followed.)</p>
+    <p><strong>Step 1 &mdash; mean and deviations.</strong> \(\bar x_1 = 26/6 = 13/3\), \(\bar x_2 = 24/6 = 4\). The deviations are</p>
+    \[ \left(-\tfrac{10}{3}, -2\right),\ \left(-\tfrac{7}{3}, 0\right),\ \left(-\tfrac{4}{3}, -1\right),\ \left(-\tfrac{1}{3}, 2\right),\ \left(\tfrac{2}{3}, 1\right),\ \left(\tfrac{20}{3}, 0\right). \]
+    <p><strong>Step 2 &mdash; \(\hat{\boldsymbol\Sigma}\) and its inverse.</strong> The sums of squares and products are
+    \(a_{11} = 190/3\), \(a_{12} = 8\), \(a_{22} = 10\), so</p>
+    \[ \hat{\boldsymbol\Sigma} = \frac{\mathbf{A}}{6} = \begin{pmatrix} 95/9 & 4/3 \\ 4/3 & 5/3 \end{pmatrix}, \qquad
+       |\hat{\boldsymbol\Sigma}| = \frac{95}{9}\cdot\frac{5}{3} - \frac{16}{9} = \frac{427}{27}, \]
+    \[ \hat{\boldsymbol\Sigma}^{-1} = \frac{27}{427}\begin{pmatrix} 5/3 & -4/3 \\ -4/3 & 95/9 \end{pmatrix}
+       = \frac{1}{427}\begin{pmatrix} 45 & -36 \\ -36 & 285 \end{pmatrix}. \]
+    <p><strong>Step 3 &mdash; the \(g_{ij}\).</strong> For example, observation 6 has deviation \((20/3, 0)\), so
+    \(g_{66} = (20/3)^2 \times 45/427 = 4.6838\). All 36 values, with the sum of the cubes of each row:</p>
+    <div class="table-scroll"><table>
+      <tr><th>Row \(i\), column \(j\)</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>\(\sum_j g_{ij}^3\)</th></tr>
+      <tr><th>1</th><td>2.7166</td><td>0.4262</td><td>1.2974</td><td>\(-2.0468\)</td><td>\(-1.1756\)</td><td>\(-1.2178\)</td><td>10.3040</td></tr>
+      <tr><th>2</th><td>0.4262</td><td>0.5738</td><td>0.1311</td><td>0.4754</td><td>0.0328</td><td>\(-1.6393\)</td><td>\(-4.0296\)</td></tr>
+      <tr><th>3</th><td>1.2974</td><td>0.1311</td><td>0.6300</td><td>\(-1.0913\)</td><td>\(-0.5925\)</td><td>\(-0.3747\)</td><td>0.8758</td></tr>
+      <tr><th>4</th><td>\(-2.0468\)</td><td>0.4754</td><td>\(-1.0913\)</td><td>2.7939</td><td>1.2272</td><td>\(-1.3583\)</td><td>11.3834</td></tr>
+      <tr><th>5</th><td>\(-1.1756\)</td><td>0.0328</td><td>\(-0.5925\)</td><td>1.2272</td><td>0.6019</td><td>\(-0.0937\)</td><td>0.2324</td></tr>
+      <tr><th>6</th><td>\(-1.2178\)</td><td>\(-1.6393\)</td><td>\(-0.3747\)</td><td>\(-1.3583\)</td><td>\(-0.0937\)</td><td>4.6838</td><td>93.9846</td></tr>
+    </table></div>
+    <p>Check: the diagonal adds to \(2.7166 + 0.5738 + 0.6300 + 2.7939 + 0.6019 + 4.6838 = 12 = np\).</p>
+    <p><strong>Step 4 &mdash; skewness.</strong> The row sums of cubes add to \(112.7506\), so</p>
+    \[ b_{1,2} = \frac{112.7506}{36} = 3.1320, \qquad \frac{n\,b_{1,2}}{6} = \frac{6 \times 3.1320}{6} = 3.1320 . \]
+    <p>On \(\chi^2_4\) the upper 5% point is 9.488; \(3.1320 \lt 9.488\), and the \(p\)-value is \(0.536\).</p>
+    <p><strong>Step 5 &mdash; kurtosis.</strong> The squares of the diagonal are 7.3801, 0.3292, 0.3969, 7.8059, 0.3623 and 21.9384,
+    adding to 38.2127 (the rounded values shown add to 38.2128), so</p>
+    \[ b_{2,2} = \frac{38.2127}{6} = 6.3688, \qquad z = \frac{6.3688 - 8}{\sqrt{64/6}} = \frac{-1.6312}{3.2660} = -0.4995 , \]
+    <p>with \(|z| \lt 1.96\) and \(p = 0.617\).</p>
+    <p><strong>Interpretation.</strong> Neither test rejects bivariate normality. But look at where the skewness comes from: 93.98 of the
+    112.75 is the row of observation 6, the point \((11, 4)\) far out along \(x_1\), whose Mahalanobis distance \(g_{66} = 4.68\) is the
+    largest. With six observations the tests cannot tell this from chance; with a larger sample the same pattern would be strong evidence
+    of skewness. Fit your own data, with these tests, in the
+    <a href="../../3d-statistics/atlas.html#fit">Distribution Atlas</a>.</p>
+  </div>
+
   <h2 id="key-take-aways">Key Take-aways</h2>
   <div class="tip">
     <ul>
@@ -726,6 +821,8 @@
       <li>\(\hat{\boldsymbol\mu} = \bar{\mathbf{x}}\) and \(\hat{\boldsymbol\Sigma} = \mathbf{A}/n\);
       \(\bar{\mathbf{X}}\) and \(\mathbf{A}\) are independent, which is what makes exact
       multivariate tests possible.</li>
+      <li>Mardia's \(b_{1,p}\) and \(b_{2,p}\) check the normality those tests assume: skewness near 0 and kurtosis
+      near \(p(p+2)\) are what a normal sample gives.</li>
     </ul>
   </div>
 
