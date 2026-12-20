@@ -9,7 +9,8 @@ The site sets out its practicals in one of two ways, the way a practical record 
 A practical is an <h2> section that has any of these headings as an <h3>. Each one must
 have exactly the five <h3> headings of its paper's structure, numbered and in order, and
 no other <h3>: anything more (a check in R, a working table, a note) goes in a box inside
-one of the five. Every live page must be in TEMPLATE, so a new course has to choose; each
+one of the five. A practical whose Calculation starts from a blank working table (for the reader
+to fill) must open its Result with the same table completed ("Completed working table"). Every live page must be in TEMPLATE, so a new course has to choose; each
 must have at least one practical; and "Procedure", the old third heading, must be gone,
 from the headings and from the page's own account of its structure.
 
@@ -101,6 +102,13 @@ def check_page(name, page, kind):
         expect = [f"{i}. {h}" for i, h in enumerate(want, 1)]
         if heads != expect:
             bad.append(f"{name}: \"{text(title)[:60]}\" has {heads}; a {kind} practical has {expect}")
+        # A blank working table in the Calculation is for the reader to fill; the Result must
+        # open with the same table completed, so there is something to check the work against.
+        if re.search(r"<strong>Blank working table", section):
+            res = re.split(r"<h3\b[^>]*>\s*5\.\s*Result\s*</h3>", section)
+            if len(res) != 2 or not re.match(r"\s*<p><strong>Completed working table</strong>", res[1]):
+                bad.append(f"{name}: \"{text(title)[:60]}\" has a blank working table, but its Result "
+                           "does not open with the completed table")
     if practicals == 0:
         bad.append(f"{name}: no practical with the {kind} structure was found")
     if re.search(r"<h3\b[^>]*>\s*\d+\.\s*Procedure\s*</h3>", body):

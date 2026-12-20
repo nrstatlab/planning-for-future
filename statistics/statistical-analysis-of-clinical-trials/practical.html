@@ -187,7 +187,7 @@
   </div>
 
   <div class="tip"><strong>How to use this manual:</strong> Copy the <em>blank working table</em> at the start of the Calculation into your record book and fill it as you compute (or run the check in R). The Calculation
-  section shows the completed working, and the Result interprets the finding in a clinical context.</div>
+  section shows the working, and the Result gives the completed table, then interprets the finding in a clinical context.</div>
 
   <h2 id="list-of-practical-experiments">List of Practical Experiments</h2>
   <ol>
@@ -239,11 +239,6 @@ n &amp;= (1.96\times0.7036 + 0.842\times0.6892)^2/(0.20)^2 = (1.379 + 0.580)^2/0
 \end{aligned}
 \].</p>
   <p><strong>(b) Continuous:</strong> \(n = 2(144)(1.96 + 1.282)^2/25 = 288\times10.51/25 = 121.1\).</p>
-  <table class="left">
-    <tr><th>Response</th><th>\(n\) per group</th><th>With 10 % dropout</th></tr>
-    <tr><td>Dichotomous</td><td>96 (192 total)</td><td>107 (214 total)</td></tr>
-    <tr><td>Continuous</td><td>122 (244 total)</td><td>136 (272 total)</td></tr>
-  </table>
 
   <div class="example" id="r-code">
     <span class="label">CHECK IN R</span>
@@ -257,6 +252,12 @@ power.t.test(delta = 5, sd = 12, sig.level = 0.05, power = 0.90)$n        # cont
   </div>
 
   <h3 id="5-result">5. Result</h3>
+  <p><strong>Completed working table</strong>:</p>
+  <table class="left">
+    <tr><th>Response</th><th>\(n\) per group</th><th>With 10 % dropout</th></tr>
+    <tr><td>Dichotomous</td><td>96 (192 total)</td><td>107 (214 total)</td></tr>
+    <tr><td>Continuous</td><td>122 (244 total)</td><td>136 (272 total)</td></tr>
+  </table>
   <p>The trial needs 96 subjects per group for the dichotomous endpoint and 122 per group for the
   continuous endpoint (107 and 136 respectively after allowing for 10 % dropout).</p>
 
@@ -300,6 +301,14 @@ power.t.test(delta = 5, sd = 12, sig.level = 0.05, power = 0.90)$n        # cont
     <tr><td>Age (\(X_3\))</td><td></td><td></td><td></td><td></td><td></td></tr>
   </table>
   <p><em>Illustrative fitted results:</em></p>
+
+  <pre><code>model &lt;- glm(Control ~ Treatment + BaselineHbA1c + Age, data = trial_data, family = binomial)
+exp(cbind(OR = coef(model), confint(model)))                # odds ratios + CI
+library(ResourceSelection); hoslem.test(trial_data$Control, fitted(model))   # goodness of fit
+library(pROC); roc(trial_data$Control, fitted(model))$auc   # c-statistic</code></pre>
+
+  <h3 id="5-result-2">5. Result</h3>
+  <p><strong>Completed working table</strong>:</p>
   <table class="left">
     <tr><th>Variable</th><th>\(\hat\beta\)</th><th>SE</th><th>OR</th><th>95 % CI</th><th>p</th></tr>
     <tr><td>Intercept</td><td>5.82</td><td>1.94</td><td>—</td><td>—</td><td>0.003</td></tr>
@@ -307,12 +316,6 @@ power.t.test(delta = 5, sd = 12, sig.level = 0.05, power = 0.90)$n        # cont
     <tr><td>Baseline HbA1c (\(X_2\))</td><td>−0.89</td><td>0.25</td><td>0.41</td><td>(0.25, 0.67)</td><td>&lt;0.001</td></tr>
     <tr><td>Age (\(X_3\))</td><td>−0.04</td><td>0.02</td><td>0.96</td><td>(0.92, 1.00)</td><td>0.046</td></tr>
   </table>
-  <pre><code>model &lt;- glm(Control ~ Treatment + BaselineHbA1c + Age, data = trial_data, family = binomial)
-exp(cbind(OR = coef(model), confint(model)))                # odds ratios + CI
-library(ResourceSelection); hoslem.test(trial_data$Control, fitted(model))   # goodness of fit
-library(pROC); roc(trial_data$Control, fitted(model))$auc   # c-statistic</code></pre>
-
-  <h3 id="5-result-2">5. Result</h3>
   <p>The new drug roughly triples the odds of glycaemic control (OR = 3.46, p = 0.017) after adjustment;
   higher baseline HbA1c lowers the odds by 59 % per 1 % (OR = 0.41, p &lt; 0.001); age has a small
   borderline effect (OR = 0.96, p = 0.046).</p>
@@ -350,12 +353,7 @@ library(pROC); roc(trial_data$Control, fitted(model))$auc   # c-statistic</code>
     <tr><td>BA</td><td></td><td></td><td></td></tr>
     <tr><th>Treatment effect / t / p</th><td colspan="3"></td></tr>
   </table>
-  <table class="left">
-    <tr><th>Sequence</th><th>\(n\)</th><th>\(\bar d_i\)</th><th>\(s_i\)</th></tr>
-    <tr><td>AB</td><td>10</td><td>2.23</td><td>0.72</td></tr>
-    <tr><td>BA</td><td>10</td><td>−2.16</td><td>0.21</td></tr>
-    <tr><th>Treatment effect / t / p</th><td colspan="3">2.195 ng/mL / 18.43 / &lt; 0.001</td></tr>
-  </table>
+
   <p>Treatment effect \(= (2.23 - (-2.16))/2 = 2.195\); pooled \(\hat\sigma_d = 0.533\),
   \(SE(\bar d_1 - \bar d_2) = 0.533\times0.4472 = 0.238\), so the treatment effect (half of that difference) has
   \(SE = 0.119\) and \(t = 2.195/0.119 = 4.39/0.238 = 18.43\) (df 18), as <code>t.test</code> below reports; 95 % CI
@@ -369,6 +367,13 @@ d_BA &lt;- c(-2.3,-1.8,-2.3,-2.1,-2.3,-2.1,-1.8,-2.3,-2.3,-2.3)
 t.test(d_AB, d_BA, var.equal = TRUE)   # test</code></pre>
 
   <h3 id="5-result-3">5. Result</h3>
+  <p><strong>Completed working table</strong>:</p>
+  <table class="left">
+    <tr><th>Sequence</th><th>\(n\)</th><th>\(\bar d_i\)</th><th>\(s_i\)</th></tr>
+    <tr><td>AB</td><td>10</td><td>2.23</td><td>0.72</td></tr>
+    <tr><td>BA</td><td>10</td><td>−2.16</td><td>0.21</td></tr>
+    <tr><th>Treatment effect / t / p</th><td colspan="3">2.195 ng/mL / 18.43 / &lt; 0.001</td></tr>
+  </table>
   <p>Formulation A gives a significantly higher \(C_{\max}\) than B by \(2.195\) ng/mL
   (\(t = 18.43,\ p &lt; 0.001\), 95 % CI 1.95–2.45), with no carry-over effect (\(p = 0.19\)).</p>
 
@@ -407,17 +412,19 @@ t.test(d_AB, d_BA, var.equal = TRUE)   # test</code></pre>
   \(= -0.58 \pm 1.984\times0.1971 = (-0.971, -0.189)\); Cohen's \(d = -0.588\).</p>
   <p>Categorical: \(\chi^2 = 100(32\times29 - 18\times21)^2/(50\times50\times53\times47) = 4.86\)
   (df 1, p = 0.028); OR \(= (32\times29)/(18\times21) = 2.45\).</p>
+
+  <pre><code>t.test(HbA1c_change ~ Drug, data = parallel_data, var.equal = TRUE)
+chisq.test(matrix(c(32,18,21,29), nrow = 2, byrow = TRUE), correct = FALSE)
+fisher.test(matrix(c(32,18,21,29), nrow = 2, byrow = TRUE))   # exact OR</code></pre>
+
+  <h3 id="5-result-4">5. Result</h3>
+  <p><strong>Completed working table</strong>:</p>
   <table class="left">
     <tr><th>Analysis</th><th>Statistic</th><th>p</th></tr>
     <tr><td>Two-sample t (ΔHbA1c)</td><td>t = −2.94, d = −0.59</td><td>0.004</td></tr>
     <tr><td>Chi-square (control rate)</td><td>χ² = 4.86 (df 1)</td><td>0.028</td></tr>
     <tr><td>Odds ratio</td><td>2.45</td><td>—</td></tr>
   </table>
-  <pre><code>t.test(HbA1c_change ~ Drug, data = parallel_data, var.equal = TRUE)
-chisq.test(matrix(c(32,18,21,29), nrow = 2, byrow = TRUE), correct = FALSE)
-fisher.test(matrix(c(32,18,21,29), nrow = 2, byrow = TRUE))   # exact OR</code></pre>
-
-  <h3 id="5-result-4">5. Result</h3>
   <p>Drug A gives a significantly greater HbA1c reduction (difference 0.58 %, p = 0.004, medium-to-large
   effect \(d = -0.59\)) and a higher control rate (64 % vs 42 %, \(\chi^2 = 4.86,\ p = 0.028\),
   OR = 2.45).</p>
@@ -464,16 +471,7 @@ fisher.test(matrix(c(32,18,21,29), nrow = 2, byrow = TRUE))   # exact OR</code><
   <p>For trial1: \(a = 148,\ b = 3023,\ c = 186,\ d = 2982\);
   \(\text{OR} = (148\times2982)/(3023\times186) = 0.785\), \(\ln\text{OR} = -0.242\),
   \(SE = 0.113\).</p>
-  <table class="left">
-    <tr><th>Trial</th><th>OR</th><th>ln(OR)</th><th>SE</th><th>Weight (%)</th></tr>
-    <tr><td>trial1</td><td>0.785</td><td>−0.242</td><td>0.113</td><td>12.7</td></tr>
-    <tr><td>trial2</td><td>0.755</td><td>−0.281</td><td>0.131</td><td>9.4</td></tr>
-    <tr><td>trial3</td><td>0.856</td><td>−0.155</td><td>0.105</td><td>14.7</td></tr>
-    <tr><td>trial4</td><td>0.820</td><td>−0.199</td><td>0.097</td><td>17.3</td></tr>
-    <tr><td>trial5</td><td>0.848</td><td>−0.165</td><td>0.082</td><td>24.4</td></tr>
-    <tr><td>trial6</td><td>0.870</td><td>−0.139</td><td>0.087</td><td>21.5</td></tr>
-    <tr><th>Pooled OR / Q / I²</th><td colspan="4">0.832 (95 % CI 0.768–0.900) / Q = 1.23 (p = 0.94) / I² = 0 %</td></tr>
-  </table>
+
   <p>Pooled \(\ln\text{OR} = -0.184 \Rightarrow \text{OR} = 0.832\). Since \(Q = 1.23 &lt; df = 5\),
   \(\hat\tau^2 = 0\) and the random-effects estimate equals the fixed-effect one. Egger's regression
   of \(\ln\text{OR}_i/SE_i\) on \(1/SE_i\) gives intercept \(-2.43\) (\(p = 0.04\)): the smaller trials show slightly larger
@@ -486,6 +484,17 @@ metabin(event.e = c(148,109,183,209,298,265), n.e = c(3171,2035,2530,3402,5139,4
 # forest(...) ; funnel(...) ; metabias(..., method = "egger")</code></pre>
 
   <h3 id="5-result-5">5. Result</h3>
+  <p><strong>Completed working table</strong>:</p>
+  <table class="left">
+    <tr><th>Trial</th><th>OR</th><th>ln(OR)</th><th>SE</th><th>Weight (%)</th></tr>
+    <tr><td>trial1</td><td>0.785</td><td>−0.242</td><td>0.113</td><td>12.7</td></tr>
+    <tr><td>trial2</td><td>0.755</td><td>−0.281</td><td>0.131</td><td>9.4</td></tr>
+    <tr><td>trial3</td><td>0.856</td><td>−0.155</td><td>0.105</td><td>14.7</td></tr>
+    <tr><td>trial4</td><td>0.820</td><td>−0.199</td><td>0.097</td><td>17.3</td></tr>
+    <tr><td>trial5</td><td>0.848</td><td>−0.165</td><td>0.082</td><td>24.4</td></tr>
+    <tr><td>trial6</td><td>0.870</td><td>−0.139</td><td>0.087</td><td>21.5</td></tr>
+    <tr><th>Pooled OR / Q / I²</th><td colspan="4">0.832 (95 % CI 0.768–0.900) / Q = 1.23 (p = 0.94) / I² = 0 %</td></tr>
+  </table>
   <p>Aspirin reduces cardiovascular events: pooled OR = 0.832 (95 % CI 0.768–0.900, p &lt; 0.001) — about
   a 17 % reduction in odds. Heterogeneity is negligible (\(I^2 = 0\%\)); Egger's test hints at small-study effects (\(p = 0.04\)), but
   with six trials it cannot settle the question, so the pooled estimate should be read with that caveat.</p>
