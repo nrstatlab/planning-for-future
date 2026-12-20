@@ -194,8 +194,9 @@ def continuous(spec):
     for c, e in zip(crits, exact):
         if abs(c - e) > 0.006 * max(1, abs(e)) + 0.006:
             raise ValueError("critical value %s does not match the exact %.4f for %s" % (c, e, spec["raw"]))
-    if d in ("z", "t"):
-        lo, hi = -4.0, 4.0
+    if d in ("z", "t"):       # wide enough to show both tails beyond the critical values
+        hi = max(4.0, abs(crits[-1]) * 1.4)
+        lo = -hi
     else:
         lo, hi = 0.0, max(law.ppf(0.998), crits[-1] * 1.25)
         if d == "f":           # F has a long tail: keep the acceptance region wide enough to read
