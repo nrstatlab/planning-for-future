@@ -1908,6 +1908,1601 @@
     notice: ['Make \\(n\\) close to \\(N\\): the cloud shrinks to a point, because almost every item is drawn.'], history: 'The many-type urn is in de Moivre (1712) and Laplace.', learn: ['hyper', 'multinomial'] });
 
 
+  /* ================================================================== */
+  /* Phase 3 (December 2026)                                             */
+  /* ================================================================== */
+
+  function lse(a, b) { var m = Math.max(a, b); return m === -Infinity ? m : m + Math.log(Math.exp(a - m) + Math.exp(b - m)); }
+  function out01(u, v) { return u <= 0 || u >= 1 || v <= 0 || v >= 1; }
+  var HSAMP = '\\(U\\) uniform, then \\(V\\) by inverting \\(\\partial C/\\partial u\\) at a second uniform (bisection).';
+
+  /* An Archimedean copula C(u, v) = φ⁻¹(φ(u) + φ(v)) from its generator φ, given as
+     C(u, v) in a numerically safe closed form, l1(t) = ln(−φ'(t)), l2(t) = ln φ''(t) and ratio(t) = φ(t)/φ'(t).
+     Then c = −φ''(C) φ'(u) φ'(v) / φ'(C)³, ∂C/∂u = φ'(u)/φ'(C), and Kendall's τ = 1 + 4 ∫ φ/φ' (Genest and MacKay, 1986). */
+  function arch(o) {
+    var C = o.C, l1 = o.l1, l2 = o.l2;
+    o.cdf = C;
+    // Copulas with strong upper tails also give 1 − C directly (Cb), so that l1 and l2 keep their precision next to (1, 1).
+    var Cw = function (u, v, p) {
+      if (o.Cb) { var wb = o.Cb(u, v, p); return [1 - wb, wb]; }
+      var w = Math.min(C(u, v, p), u, v);       // C ≤ min(u, v); this also mends rounding next to (1, 1)
+      return [w, 1 - w];
+    };
+    o.pdf = function (u, v, p) {
+      if (out01(u, v)) return 0;
+      var w = Cw(u, v, p);
+      if (!(w[1] > 0)) return 0;
+      return Math.exp(l2(w[0], p, w[1]) + l1(u, p) + l1(v, p) - 3 * l1(w[0], p, w[1]));
+    };
+    var h = function (u, v, p) { if (v <= 0) return 0; if (v >= 1) return 1; var w = Cw(u, v, p); return Math.exp(l1(u, p) - l1(w[0], p, w[1])); };
+    o.h = h;
+    o.sample = hsampler(h);
+    o.sampler = HSAMP;
+    if (!o.tau) o.tau = function (p) {
+      return 1 + 4 * integrate1(function (t) { return o.ratio(t, p); }, 0, 1, [1e-6, 1e-4, 1e-3, 0.01, 0.1, 0.5, 0.9, 0.99, 0.999, 0.9999], 8);
+    };
+    o.facts = ['It is Archimedean: \\(C(u, v) = \\varphi^{-1}(\\varphi(u) + \\varphi(v))\\) with the generator \\(' + o.gen + '\\).'].concat(o.facts || []);
+    copula(o);
+  }
+
+  arch({ id: 'bb1', name: 'BB1 copula (Clayton–Gumbel)', params: [P('t', 'θ (Clayton part)', 0.1, 4, 0.05, 0.5), P('d', 'δ (Gumbel part)', 1, 4, 0.05, 1.5)],
+    gen: '\\varphi(t) = (t^{-\\theta} - 1)^{\\delta}',
+    C: function (u, v, p) {
+      var a = p.d * Math.log(Math.expm1(-p.t * Math.log(u))), b = p.d * Math.log(Math.expm1(-p.t * Math.log(v)));
+      return Math.exp(-Math.log1p(Math.exp(lse(a, b) / p.d)) / p.t);
+    },
+    l1: function (t, p) { var lt = Math.log(t); return Math.log(p.d * p.t) + (p.d - 1) * Math.log(Math.expm1(-p.t * lt)) - (p.t + 1) * lt; },
+    l2: function (t, p) {
+      var lt = Math.log(t), g = Math.expm1(-p.t * lt);
+      return Math.log(p.d * p.t) + (p.d - 2) * Math.log(g) - (p.t + 2) * lt + Math.log((p.d - 1) * p.t * Math.exp(-p.t * lt) + (p.t + 1) * g);
+    },
+    tau: function (p) { return 1 - 2 / (p.d * (p.t + 2)); },
+    tex: 'C(u,v)=\\left\\{1+\\left[(u^{-\\theta}-1)^{\\delta}+(v^{-\\theta}-1)^{\\delta}\\right]^{1/\\delta}\\right\\}^{-1/\\theta},\\quad \\theta>0,\\ \\delta\\ge1',
+    about: 'Two kinds of tail dependence in one copula: the Clayton part ties small values together, the Gumbel part ties large values together.',
+    facts: ['\\(\\delta = 1\\) is the Clayton copula; \\(\\theta \\to 0\\) gives the Gumbel\u2013Hougaard copula.', 'Kendall\u2019s \\(\\tau = 1 - \\frac{2}{\\delta(\\theta + 2)}\\).',
+      'Lower tail dependence \\(2^{-1/(\\theta\\delta)}\\); upper tail dependence \\(2 - 2^{1/\\delta}\\).'],
+    notice: ['Raise \\(\\delta\\) with \\(\\theta\\) fixed: a second spike grows at (1, 1) while the one at (0, 0) stays.'],
+    history: 'One of the two-parameter families of H. Joe, Multivariate Models and Dependence Concepts (1997), where they are numbered BB1 to BB10.' });
+
+  arch({ id: 'bb3', name: 'BB3 copula', params: [P('t', 'θ', 1, 3, 0.05, 1.5), P('d', 'δ', 0.1, 3, 0.05, 0.8)],
+    gen: '\\varphi(t) = \\exp\\{\\delta(-\\ln t)^{\\theta}\\} - 1',
+    C: function (u, v, p) {
+      var a = p.d * Math.pow(-Math.log(u), p.t), b = p.d * Math.pow(-Math.log(v), p.t), L;
+      if (Math.max(a, b) < 30) L = Math.log1p(Math.expm1(a) + Math.expm1(b));
+      else { var m = Math.max(a, b); L = m + Math.log(Math.exp(a - m) + Math.exp(b - m) - Math.exp(-m)); }
+      return Math.exp(-Math.pow(L / p.d, 1 / p.t));
+    },
+    l1: function (t, p) { var x = -Math.log(t); return p.d * Math.pow(x, p.t) + Math.log(p.d * p.t) + (p.t - 1) * Math.log(x) + x; },
+    l2: function (t, p) {
+      var x = -Math.log(t), l = p.d * Math.pow(x, p.t) + Math.log(p.d * p.t) + (p.t - 1) * Math.log(x) + x;
+      return l + x + Math.log(p.d * p.t * Math.pow(x, p.t - 1) + 1 + (p.t - 1) / x);
+    },
+    ratio: function (t, p) { var x = -Math.log(t); return x <= 0 ? 0 : Math.expm1(-p.d * Math.pow(x, p.t)) * t / (p.d * p.t * Math.pow(x, p.t - 1)); },
+    tex: 'C(u,v)=\\exp\\left\\{-\\left[\\delta^{-1}\\ln\\left(e^{\\delta\\tilde u^{\\theta}}+e^{\\delta\\tilde v^{\\theta}}-1\\right)\\right]^{1/\\theta}\\right\\},\\quad \\tilde u=-\\ln u,\\ \\tilde v=-\\ln v',
+    about: 'A copula with dependence in both corners; at \\(\\theta = 1\\) only the lower corner shows it.',
+    facts: ['\\(\\theta = 1\\) is the Clayton copula with parameter \\(\\delta\\); \\(\\delta \\to 0\\) gives the Gumbel\u2013Hougaard copula.', 'Upper tail dependence \\(2 - 2^{1/\\theta}\\); lower tail dependence 1 when \\(\\theta > 1\\) and \\(2^{-1/\\delta}\\) when \\(\\theta = 1\\).',
+      'Kendall\u2019s \\(\\tau\\) has no simple closed form; the atlas finds it by integrating \\(\\varphi/\\varphi\'\\).'],
+    notice: ['At \\(\\theta = 1\\) move \\(\\delta\\): the copula runs from independence (small \\(\\delta\\)) to strong lower dependence.'],
+    history: 'H. Joe (1993, 1997).' });
+
+  function bb6g(t, p) { return -Math.log1p(-Math.exp(p.t * Math.log1p(-t))); }
+  arch({ id: 'bb6', name: 'BB6 copula (Joe–Gumbel)', params: [P('t', 'θ (Joe part)', 1, 4, 0.05, 1.5), P('d', 'δ (Gumbel part)', 1, 4, 0.05, 1.5)],
+    gen: '\\varphi(t) = \\left[-\\ln\\left(1 - (1 - t)^{\\theta}\\right)\\right]^{\\delta}',
+    C: function (u, v, p) {
+      var s = Math.exp(lse(p.d * Math.log(bb6g(u, p)), p.d * Math.log(bb6g(v, p))) / p.d);
+      return -Math.expm1(Math.log(-Math.expm1(-s)) / p.t);
+    },
+    Cb: function (u, v, p) {
+      var s = Math.exp(lse(p.d * Math.log(bb6g(u, p)), p.d * Math.log(bb6g(v, p))) / p.d);
+      return Math.exp(Math.log(-Math.expm1(-s)) / p.t);
+    },
+    l1: function (t, p, tb) {
+      var lb = tb === undefined ? Math.log1p(-t) : Math.log(tb), a = Math.exp(p.t * lb), g = -Math.log1p(-a);
+      return Math.log(p.d * p.t) + (p.d - 1) * Math.log(g) + (p.t - 1) * lb - Math.log1p(-a);
+    },
+    l2: function (t, p, tb) {
+      var lb = tb === undefined ? Math.log1p(-t) : Math.log(tb), a = Math.exp(p.t * lb), g = -Math.log1p(-a);
+      return Math.log(p.d * p.t) + (p.d - 2) * Math.log(g) + (p.t - 2) * lb - 2 * Math.log1p(-a) + Math.log((p.d - 1) * p.t * a + g * (p.t - 1 + a));
+    },
+    ratio: function (t, p) { var a = Math.exp(p.t * Math.log1p(-t)); return -bb6g(t, p) * (1 - a) / (p.d * p.t * Math.exp((p.t - 1) * Math.log1p(-t))); },
+    tex: 'C(u,v)=1-\\left(1-\\exp\\left\\{-\\left[x^{\\delta}+y^{\\delta}\\right]^{1/\\delta}\\right\\}\\right)^{1/\\theta},\\quad x=-\\ln\\left(1-\\bar u^{\\theta}\\right),\\ y=-\\ln\\left(1-\\bar v^{\\theta}\\right),\\ \\bar u=1-u',
+    about: 'Joins the Joe and Gumbel\u2013Hougaard copulas: both put their dependence in the upper corner, so this one does too.',
+    facts: ['\\(\\delta = 1\\) is the Joe copula; \\(\\theta = 1\\) is the Gumbel\u2013Hougaard copula.', 'Upper tail dependence \\(2 - 2^{1/(\\theta\\delta)}\\); no lower tail dependence.'],
+    notice: ['Compare with Joe at the same \\(\\theta\\): raising \\(\\delta\\) sharpens the peak at (1, 1) quickly.'],
+    history: 'H. Joe (1997), family BB6.' });
+
+  function bb7g(t, p) { return -Math.expm1(p.t * Math.log1p(-t)); }
+  function bb7lg(t, p) { return Math.log1p(-Math.exp(p.t * Math.log1p(-t))); }     // ln of bb7g, accurate when bb7g is near 1
+  arch({ id: 'bb7', name: 'BB7 copula (Joe–Clayton)', params: [P('t', 'θ (upper tail)', 1, 4, 0.05, 1.5), P('d', 'δ (lower tail)', 0.1, 4, 0.05, 1)],
+    gen: '\\varphi(t) = \\left[1 - (1 - t)^{\\theta}\\right]^{-\\delta} - 1',
+    C: function (u, v, p) {
+      var A1 = Math.expm1(-p.d * bb7lg(u, p)), B1 = Math.expm1(-p.d * bb7lg(v, p));
+      var z = Math.exp(-Math.log1p(A1 + B1) / p.d);
+      return -Math.expm1(Math.log1p(-z) / p.t);
+    },
+    Cb: function (u, v, p) {
+      var A1 = Math.expm1(-p.d * bb7lg(u, p)), B1 = Math.expm1(-p.d * bb7lg(v, p));
+      return Math.exp(Math.log(-Math.expm1(-Math.log1p(A1 + B1) / p.d)) / p.t);
+    },
+    l1: function (t, p, tb) {
+      var lb = tb === undefined ? Math.log1p(-t) : Math.log(tb), lg = Math.log1p(-Math.exp(p.t * lb));
+      return Math.log(p.d * p.t) - (p.d + 1) * lg + (p.t - 1) * lb;
+    },
+    l2: function (t, p, tb) {
+      var lb = tb === undefined ? Math.log1p(-t) : Math.log(tb), a = Math.exp(p.t * lb), g = 1 - a;
+      return Math.log(p.d * p.t) - (p.d + 2) * Math.log1p(-a) + (p.t - 2) * lb + Math.log((p.d + 1) * p.t * a + (p.t - 1) * g);
+    },
+    ratio: function (t, p) { var g = bb7g(t, p); return g * Math.expm1(p.d * Math.log(g)) / (p.d * p.t * Math.exp((p.t - 1) * Math.log1p(-t))); },
+    tex: 'C(u,v)=1-\\left(1-\\left[\\left(1-\\bar u^{\\theta}\\right)^{-\\delta}+\\left(1-\\bar v^{\\theta}\\right)^{-\\delta}-1\\right]^{-1/\\delta}\\right)^{1/\\theta},\\quad \\bar u=1-u,\\ \\bar v=1-v',
+    about: 'The Joe\u2013Clayton copula: the two tails have their own parameters, which is why it is popular for markets that crash together more than they boom together.',
+    facts: ['Lower tail dependence \\(2^{-1/\\delta}\\), set by \\(\\delta\\) alone; upper tail dependence \\(2 - 2^{1/\\theta}\\), set by \\(\\theta\\) alone.',
+      '\\(\\theta = 1\\) is the Clayton copula; \\(\\delta \\to 0\\) gives the Joe copula.'],
+    notice: ['Hold \\(\\theta\\) and move \\(\\delta\\): only the corner at (0, 0) changes much.'],
+    history: 'H. Joe (1997), family BB7; used by Patton (2006) for exchange rates.' });
+
+  function bb8g(t, p) { return -Math.expm1(p.t * Math.log1p(-p.d * t)); }
+  /* X = 1 − δC = (D/η)^{1/θ}, D = (a − c) + b(1 − a), a = (1 − δu)^θ, b = (1 − δv)^θ, c = (1 − δ)^θ, η = 1 − c:
+     written this way it keeps its precision next to (1, 1) even when δ = 1 */
+  function bb8X(u, v, p) {
+    var a = Math.exp(p.t * Math.log1p(-p.d * u)), b = Math.exp(p.t * Math.log1p(-p.d * v)), c = Math.exp(p.t * Math.log1p(-p.d));
+    return Math.exp(Math.log(((a - c) + b * (1 - a)) / (1 - c)) / p.t);
+  }
+  function bb8L(t, p, tb) { return tb === undefined ? Math.log1p(-p.d * t) : Math.log(1 - p.d + p.d * tb); }    // ln(1 − δt)
+  arch({ id: 'bb8', name: 'BB8 copula (Joe–Frank)', params: [P('t', 'θ', 1, 6, 0.1, 3), P('d', 'δ', 0.05, 1, 0.01, 0.7)],
+    gen: '\\varphi(t) = -\\ln\\frac{1 - (1 - \\delta t)^{\\theta}}{1 - (1 - \\delta)^{\\theta}}',
+    C: function (u, v, p) { return (1 - bb8X(u, v, p)) / p.d; },
+    Cb: function (u, v, p) { return (p.d - 1 + bb8X(u, v, p)) / p.d; },
+    l1: function (t, p, tb) { var L = bb8L(t, p, tb); return Math.log(p.t * p.d) + (p.t - 1) * L - Math.log(-Math.expm1(p.t * L)); },
+    l2: function (t, p, tb) {
+      var L = bb8L(t, p, tb), g = -Math.expm1(p.t * L);
+      return Math.log(p.t) + 2 * Math.log(p.d) + (p.t - 2) * L + Math.log(p.t * Math.exp(p.t * L) + (p.t - 1) * g) - 2 * Math.log(g);
+    },
+    ratio: function (t, p) { var g = bb8g(t, p); return g * Math.log(g / bb8g(1, p)) / (p.t * p.d * Math.exp((p.t - 1) * Math.log1p(-p.d * t))); },
+    tex: 'C(u,v)=\\frac{1}{\\delta}\\left(1-\\left\\{1-\\frac{\\left[1-(1-\\delta u)^{\\theta}\\right]\\left[1-(1-\\delta v)^{\\theta}\\right]}{1-(1-\\delta)^{\\theta}}\\right\\}^{1/\\theta}\\right)',
+    about: 'A bridge between the Joe copula (\\(\\delta = 1\\)) and the Frank copula (\\(\\theta \\to \\infty\\) with \\(\\theta\\delta\\) fixed).',
+    facts: ['\\(\\theta = 1\\) is independence for every \\(\\delta\\).', 'Upper tail dependence \\(2 - 2^{1/\\theta}\\) when \\(\\delta = 1\\); none when \\(\\delta < 1\\).'],
+    notice: ['Set \\(\\delta = 1\\): the surface is the Joe copula. Lower \\(\\delta\\) and the peak at (1, 1) rounds off.'],
+    history: 'H. Joe (1997), family BB8.' });
+
+  arch({ id: 'bb9', name: 'BB9 copula (Crowder)', params: [P('t', 'θ', 1, 5, 0.05, 2), P('d', 'δ', 0.1, 5, 0.05, 1)],
+    gen: '\\varphi(t) = (\\delta^{-1} - \\ln t)^{\\theta} - \\delta^{-\\theta}',
+    C: function (u, v, p) {
+      var a = 1 / p.d, A1 = Math.pow(a - Math.log(u), p.t), B1 = Math.pow(a - Math.log(v), p.t);
+      return Math.exp(a - Math.pow(A1 + B1 - Math.pow(a, p.t), 1 / p.t));
+    },
+    l1: function (t, p) { var x = -Math.log(t); return Math.log(p.t) + (p.t - 1) * Math.log(1 / p.d + x) + x; },
+    l2: function (t, p) { var x = -Math.log(t), g = 1 / p.d + x; return Math.log(p.t) + (p.t - 2) * Math.log(g) + 2 * x + Math.log(p.t - 1 + g); },
+    ratio: function (t, p) { var a = 1 / p.d, g = a - Math.log(t); return -t * (g - Math.pow(a, p.t) * Math.pow(g, 1 - p.t)) / p.t; },
+    tex: 'C(u,v)=\\exp\\left\\{\\delta^{-1}-\\left[(\\delta^{-1}-\\ln u)^{\\theta}+(\\delta^{-1}-\\ln v)^{\\theta}-\\delta^{-\\theta}\\right]^{1/\\theta}\\right\\}',
+    about: 'Crowder\u2019s copula, from a Weibull frailty model. Its dependence is spread out, with no tail dependence in either corner.',
+    facts: ['\\(\\theta = 1\\) is independence; as \\(\\delta \\to \\infty\\) it becomes the Gumbel\u2013Hougaard copula.', 'Neither upper nor lower tail dependence for finite \\(\\delta\\).'],
+    notice: ['Raise \\(\\delta\\) at fixed \\(\\theta\\): the copula moves towards Gumbel\u2013Hougaard and a peak grows at (1, 1).'],
+    history: 'M. Crowder (1989), a model for lifetimes; Joe (1997) lists it as BB9.' });
+
+  function bb10g(t, p) { return 1 + (1 - p.d) * Math.expm1(-p.t * Math.log(t)); }
+  arch({ id: 'bb10', name: 'BB10 copula', params: [P('t', 'θ', 0.1, 4, 0.05, 1.5), P('d', 'δ', 0, 0.99, 0.01, 0.7)],
+    gen: '\\varphi(t) = \\ln\\left[(1 - \\delta)t^{-\\theta} + \\delta\\right]',
+    C: function (u, v, p) { return u * v * Math.pow(1 - p.d * (1 - Math.pow(u, p.t)) * (1 - Math.pow(v, p.t)), -1 / p.t); },
+    l1: function (t, p) { return Math.log(p.t * (1 - p.d)) - (p.t + 1) * Math.log(t) - Math.log(bb10g(t, p)); },
+    l2: function (t, p) {
+      var lt = Math.log(t), g = bb10g(t, p);
+      return Math.log(p.t * (1 - p.d)) - (p.t + 2) * lt + Math.log((1 - p.d) * Math.exp(-p.t * lt) + (p.t + 1) * p.d) - 2 * Math.log(g);
+    },
+    ratio: function (t, p) { var g = bb10g(t, p); return -g * Math.log(g) * Math.pow(t, p.t + 1) / (p.t * (1 - p.d)); },
+    tex: 'C(u,v)=uv\\left[1-\\delta(1-u^{\\theta})(1-v^{\\theta})\\right]^{-1/\\theta},\\quad \\theta>0,\\ 0\\le\\delta<1',
+    about: 'A two-parameter widening of the Ali\u2013Mikhail\u2013Haq copula, which is its case \\(\\theta = 1\\).',
+    facts: ['\\(\\theta = 1\\) is the AMH copula with parameter \\(\\delta\\); \\(\\delta = 0\\) is independence.', 'No tail dependence in either corner.',
+      'Formally putting \\(\\delta = -1\\), \\(0 < \\theta \\le 1\\) gives family 4.2.10 of Nelsen\u2019s table.'],
+    notice: ['Compare with the AMH copula at \\(\\theta = 1\\); larger \\(\\theta\\) moves the dependence towards (1, 1).'],
+    history: 'H. Joe (1997), family BB10.' });
+
+  arch({ id: 'nelsen16', name: 'Nelsen family 4.2.16', params: [P('t', 'θ', 0.1, 20, 0.1, 1)],
+    gen: '\\varphi(t) = \\left(\\frac{\\theta}{t} + 1\\right)(1 - t)',
+    C: function (u, v, p) {
+      var S1 = u + v - 1 - p.t * (1 / u + 1 / v - 1), r = Math.sqrt(S1 * S1 + 4 * p.t);
+      return S1 >= 0 ? 0.5 * (S1 + r) : 2 * p.t / (r - S1);
+    },
+    l1: function (t, p) { return Math.log1p(p.t / (t * t)); },
+    l2: function (t, p) { return Math.log(2 * p.t) - 3 * Math.log(t); },
+    ratio: function (t, p) { return -(p.t + t) * (1 - t) * t / (t * t + p.t); },
+    tex: 'C(u,v)=\\tfrac12\\left(S+\\sqrt{S^2+4\\theta}\\right),\\quad S=u+v-1-\\theta\\left(\\frac1u+\\frac1v-1\\right)',
+    about: 'An Archimedean copula whose generator is a simple rational function, so \\(C\\) is the root of a quadratic.',
+    facts: ['Lower tail dependence \\(1/2\\) for every \\(\\theta\\); no upper tail dependence.', 'As \\(\\theta \\to \\infty\\) it approaches \\(uv/(u + v - uv)\\), the Clayton copula with \\(\\theta = 1\\); as \\(\\theta \\to 0\\) it approaches the lower Fr\u00e9chet bound \\(\\max(u + v - 1, 0)\\).'],
+    notice: ['Small \\(\\theta\\): the probability crowds along the anti-diagonal, except for the spike at (0, 0) that never goes away.'],
+    history: 'Number 16 in the table of one-parameter Archimedean families in R. B. Nelsen, An Introduction to Copulas (2006).' });
+
+  arch({ id: 'nelsen19', name: 'Nelsen family 4.2.19', params: [P('t', 'θ', 0.1, 8, 0.1, 1.5)],
+    gen: '\\varphi(t) = e^{\\theta/t} - e^{\\theta}',
+    C: function (u, v, p) {
+      var a = p.t / u, b = p.t / v, m = Math.max(a, b);
+      return p.t / (m + Math.log(Math.exp(a - m) + Math.exp(b - m) - Math.exp(p.t - m)));
+    },
+    l1: function (t, p) { return Math.log(p.t) - 2 * Math.log(t) + p.t / t; },
+    l2: function (t, p) { return p.t / t + Math.log(p.t) - 4 * Math.log(t) + Math.log(2 * t + p.t); },
+    ratio: function (t, p) { return t * t * Math.expm1(p.t - p.t / t) / p.t; },
+    ybreaks: function (x, p) {        // the probability hugs the diagonal near (0, 0), in a band about x²/θ wide
+      var w = x * x / p.t, out = [];
+      [0.1, 0.3, 1, 3, 10].forEach(function (k) { out.push(x - k * w, x + k * w); });
+      return out;
+    },
+    tex: 'C(u,v)=\\frac{\\theta}{\\ln\\left(e^{\\theta/u}+e^{\\theta/v}-e^{\\theta}\\right)},\\quad \\theta>0',
+    about: 'A copula with complete lower tail dependence: small values come together however weak the rest of the dependence is.',
+    facts: ['Lower tail dependence 1 for every \\(\\theta\\); no upper tail dependence.', 'As \\(\\theta \\to \\infty\\), \\(C(u, v) \\to \\min(u, v)\\), the upper Fr\u00e9chet bound; as \\(\\theta \\to 0\\) it approaches \\(uv/(u + v - uv)\\).'],
+    notice: ['Lower \\(\\theta\\): the middle of the square flattens, but the spike at (0, 0) stays tall.'],
+    history: 'Number 19 in Nelsen\u2019s table (2006).' });
+
+  /* ---------------- Asymmetric extreme-value copulas ----------------
+     C(u, v) = exp{−ℓ(x, y)}, x = −ln u, y = −ln v, with the stable tail function ℓ; then
+     c = C (ℓx ℓy − ℓxy) / (uv), ∂C/∂u = C ℓx / u, and Spearman's ρ from the Pickands function A(t) = ℓ(1 − t, t). */
+  function evcop(o) {
+    var L = o.ell;
+    o.cdf = function (u, v, p) { return Math.exp(-L(-Math.log(u), -Math.log(v), p)[0]); };
+    o.pdf = function (u, v, p) {
+      if (out01(u, v)) return 0;
+      var q = L(-Math.log(u), -Math.log(v), p);
+      return Math.exp(-q[0]) * (q[1] * q[2] - q[3]) / (u * v);
+    };
+    var h = function (u, v, p) { if (v <= 0) return 0; if (v >= 1) return 1; var q = L(-Math.log(u), -Math.log(v), p); return Math.exp(-q[0]) * q[1] / u; };
+    o.sample = hsampler(h); o.sampler = HSAMP;
+    var Afn = function (t, p) { return L(1 - t, t, p)[0]; };
+    o.rhoS = function (p) { return evRho(Afn, p); };
+    o.mom = evMom(o.rhoS);
+    o.facts = ['An extreme-value copula: \\(C(u^k, v^k) = C(u, v)^k\\) for every \\(k > 0\\), so it is the copula of a limit of maxima.'].concat(o.facts);
+    copula(o);
+  }
+  evcop({ id: 'tawn', name: 'Tawn asymmetric logistic copula', params: [P('t', 'r (strength)', 1, 6, 0.05, 2.5), P('p1', 'ψ₁ (share of X in the joint part)', 0.05, 1, 0.01, 0.4), P('p2', 'ψ₂ (share of Y in the joint part)', 0.05, 1, 0.01, 0.9)],
+    ell: function (x, y, p) {
+      var a = p.p1 * x, b = p.p2 * y, s = Math.exp(lse(p.t * Math.log(a), p.t * Math.log(b)) / p.t);
+      var ra = Math.pow(a / s, p.t - 1), rb = Math.pow(b / s, p.t - 1);
+      return [(1 - p.p1) * x + (1 - p.p2) * y + s, 1 - p.p1 + p.p1 * ra, 1 - p.p2 + p.p2 * rb, (1 - p.t) * p.p1 * p.p2 * ra * rb / s];
+    },
+    tex: 'C(u,v)=\\exp\\left\\{-(1-\\psi_1)x-(1-\\psi_2)y-\\left[(\\psi_1x)^r+(\\psi_2y)^r\\right]^{1/r}\\right\\},\\quad x=-\\ln u,\\ y=-\\ln v',
+    about: 'The Gumbel\u2013Hougaard copula made asymmetric: only the shares \\(\\psi_1\\) and \\(\\psi_2\\) of the two variables take part in the dependence.',
+    facts: ['\\(\\psi_1 = \\psi_2 = 1\\) is the Gumbel\u2013Hougaard copula with \\(\\theta = r\\); \\(r = 1\\) is independence.', 'Upper tail dependence \\(\\psi_1 + \\psi_2 - (\\psi_1^r + \\psi_2^r)^{1/r}\\).',
+      'With \\(\\psi_1 \\ne \\psi_2\\) the copula is not symmetric: \\(C(u, v) \\ne C(v, u)\\).'],
+    notice: ['Make \\(\\psi_1\\) small and \\(\\psi_2 = 1\\): the ridge bends away from the diagonal.'],
+    history: 'J. A. Tawn (1988), Bivariate extreme value theory: models and estimation.' });
+
+  evcop({ id: 'asym-mixed', name: 'Tawn asymmetric mixed copula', params: [P('t', 'θ', 0, 1.5, 0.01, 0.6), P('f', 'φ (asymmetry)', -0.5, 0.5, 0.01, -0.1)],
+    check: function (p) {
+      return (p.t + 3 * p.f < -1e-12 || p.t + p.f > 1 + 1e-12 || p.t + 2 * p.f > 1 + 1e-12) ? 'The parameters must satisfy θ + 3φ ≥ 0, θ + φ ≤ 1 and θ + 2φ ≤ 1.' : null;
+    },
+    ell: function (x, y, p) {
+      var s = x + y, t = p.t, f = p.f;
+      return [s - (t + f) * y + t * y * y / s + f * y * y * y / (s * s), 1 - t * y * y / (s * s) - 2 * f * y * y * y / (s * s * s),
+        1 - t - f + 2 * t * y / s - t * y * y / (s * s) + 3 * f * y * y / (s * s) - 2 * f * y * y * y / (s * s * s),
+        -2 * t * x * y / (s * s * s) - 6 * f * x * y * y / (s * s * s * s)];
+    },
+    tex: 'C(u,v)=\\exp\\left\\{-(x+y)A\\!\\left(\\tfrac{y}{x+y}\\right)\\right\\},\\quad A(t)=1-(\\theta+\\varphi)t+\\theta t^2+\\varphi t^3,\\quad x=-\\ln u,\\ y=-\\ln v',
+    about: 'An extreme-value copula whose Pickands dependence function is a cubic: the simplest asymmetric model.',
+    facts: ['\\(\\varphi = 0\\) is the symmetric mixed model (the copula of the bivariate extreme-value mixed law).', '\\(\\theta = \\varphi = 0\\) is independence.',
+      'Upper tail dependence \\(2[1 - A(1/2)] = \\theta/2 + 3\\varphi/4\\).'],
+    notice: ['Move \\(\\varphi\\) away from 0: the surface tips to one side of the diagonal.'],
+    history: 'J. A. Tawn (1988).' });
+
+  evcop({ id: 'asym-neg-logistic', name: 'Asymmetric negative logistic copula (Joe)', params: [P('t', 'r', 0.2, 5, 0.05, 1.5), P('p1', 'ψ₁', 0.05, 1, 0.01, 0.5), P('p2', 'ψ₂', 0.05, 1, 0.01, 1)],
+    ell: function (x, y, p) {
+      var a = p.p1 * x, b = p.p2 * y, s = Math.exp(-lse(-p.t * Math.log(a), -p.t * Math.log(b)) / p.t);
+      var ra = Math.pow(s / a, p.t + 1), rb = Math.pow(s / b, p.t + 1);
+      return [x + y - s, 1 - p.p1 * ra, 1 - p.p2 * rb, -(p.t + 1) * p.p1 * p.p2 * ra * rb / s];
+    },
+    tex: 'C(u,v)=uv\\exp\\left\\{\\left[(\\psi_1x)^{-r}+(\\psi_2y)^{-r}\\right]^{-1/r}\\right\\},\\quad x=-\\ln u,\\ y=-\\ln v',
+    about: 'The Galambos copula made asymmetric in the same way as Tawn\u2019s logistic model.',
+    facts: ['\\(\\psi_1 = \\psi_2 = 1\\) is the Galambos copula with \\(\\theta = r\\).', 'Upper tail dependence \\((\\psi_1^{-r} + \\psi_2^{-r})^{-1/r}\\).'],
+    notice: ['Set \\(\\psi_1 = \\psi_2 = 1\\) and compare with the Galambos copula: the surfaces agree.'],
+    history: 'H. Joe (1990), Families of min-stable multivariate exponential and multivariate extreme value distributions.' });
+
+  /* ---------------- Other copulas ---------------- */
+  var cubA = function (u) { return u * (1 - u) * (1 - 2 * u); }, cubB = function (u) { return 6 * u * u - 6 * u + 1; };
+  copula({ id: 'cubic', name: 'Copula with cubic sections (uncorrelated but dependent)', params: [P('t', 'θ', -1, 2, 0.05, 1.5)],
+    pdf: function (u, v, p) { return out01(u, v) ? 0 : 1 + p.t * cubB(u) * cubB(v); },
+    cdf: function (u, v, p) { return u * v + p.t * cubA(u) * cubA(v); },
+    tau: function () { return 0; }, rhoS: function () { return 0; },
+    mom: function () { return { mx: 0.5, my: 0.5, vx: 1 / 12, vy: 1 / 12, cov: 0 }; },
+    regYX: function () { return 0.5; },
+    sample: hsampler(function (u, v, p) { return v + p.t * cubB(u) * cubA(v); }),
+    sampler: HSAMP,
+    tex: 'C(u,v)=uv+\\theta\\,u(1-u)(1-2u)\\,v(1-v)(1-2v),\\qquad c(u,v)=1+\\theta(6u^2-6u+1)(6v^2-6v+1)',
+    about: 'A copula that is dependent although its correlation, Spearman\u2019s \\(\\rho\\) and Kendall\u2019s \\(\\tau\\) are all zero. Each of them misses this kind of dependence.',
+    facts: ['\\(\\int_0^1 u(6u^2 - 6u + 1)\\,du = 0\\), so \\(\\text{Cov}(U, V) = 0\\); likewise \\(\\rho_S = \\tau = 0\\).', 'The density is non-negative exactly when \\(-1 \\le \\theta \\le 2\\).',
+      '\\(E(V \\mid U = u) = 1/2\\) for every \\(u\\), yet the spread of \\(V\\) depends on \\(u\\).'],
+    notice: ['The surface has peaks at the four corners and at the centre, and the summary still shows zero correlation.'],
+    history: 'Copulas with cubic sections are treated in Nelsen (2006), Section 3.2.6, after Nelsen, Quesada-Molina and Rodr\u00edguez-Lallena (1997).' });
+
+  copula({ id: 'clayton-90', name: 'Clayton copula turned (negative dependence)', params: [P('t', 'θ', 0.1, 8, 0.1, 2)],
+    pdf: function (u, v, p) { return A.byId('clayton').pdf(u, 1 - v, p); },
+    cdf: function (u, v, p) { return u - A.byId('clayton').cdf(u, 1 - v, p); },
+    tau: function (p) { return -p.t / (p.t + 2); },
+    sample: function (p, R) { var q = A.byId('clayton').sample(p, R); return [q[0], 1 - q[1]]; },
+    sampler: 'A Clayton pair \\((U, V)\\), with the second value turned round: \\((U, 1 - V)\\).',
+    tex: 'C(u,v)=u-\\left[u^{-\\theta}+(1-v)^{-\\theta}-1\\right]^{-1/\\theta}',
+    about: 'The copula of \\((U, 1 - V)\\) when \\((U, V)\\) has the Clayton copula: the dependence is negative, and small \\(U\\) goes with large \\(V\\).',
+    facts: ['Kendall\u2019s \\(\\tau = -\\theta/(\\theta + 2)\\).', 'The spike moves to the corner (0, 1).', 'Turning one variable round reverses the sign of every measure of concordance.'],
+    notice: ['Compare with the Clayton copula: the surface is its mirror image in the line \\(v = 1/2\\).'],
+    history: 'See Nelsen (2006) on the copulas of \\((U, 1 - V)\\) and \\((1 - U, V)\\).' });
+
+  copula({ id: 'gumbel-90', name: 'Gumbel–Hougaard copula turned (negative dependence)', params: [P('t', 'θ', 1, 6, 0.1, 2)],
+    pdf: function (u, v, p) { return A.byId('gumbel-copula').pdf(u, 1 - v, p); },
+    cdf: function (u, v, p) { return u - A.byId('gumbel-copula').cdf(u, 1 - v, p); },
+    tau: function (p) { return 1 / p.t - 1; },
+    sample: function (p, R) { var q = A.byId('gumbel-copula').sample(p, R); return [q[0], 1 - q[1]]; },
+    sampler: 'A Gumbel\u2013Hougaard pair \\((U, V)\\), with the second value turned round: \\((U, 1 - V)\\).',
+    tex: 'C(u,v)=u-\\exp\\left\\{-\\left[(-\\ln u)^{\\theta}+(-\\ln(1-v))^{\\theta}\\right]^{1/\\theta}\\right\\}',
+    about: 'The Gumbel\u2013Hougaard copula with one variable turned round, for a large value of one variable that goes with a small value of the other.',
+    facts: ['Kendall\u2019s \\(\\tau = 1/\\theta - 1\\), which is negative.', 'The peak sits at the corner (1, 0).'],
+    notice: ['At \\(\\theta = 1\\) the surface is flat (independence) whichever way it is turned.'],
+    history: 'See Nelsen (2006).' });
+
+  copula({ id: 'joe-survival', name: 'Survival Joe copula', params: [P('t', 'θ', 1, 8, 0.1, 2.5)],
+    pdf: function (u, v, p) { return A.byId('joe').pdf(1 - u, 1 - v, p); },
+    cdf: function (u, v, p) { return u + v - 1 + A.byId('joe').cdf(1 - u, 1 - v, p); },
+    tau: function (p) { return A.byId('joe').tau(p); },
+    sample: function (p, R) { var q = A.byId('joe').sample(p, R); return [1 - q[0], 1 - q[1]]; },
+    sampler: 'A Joe pair \\((U, V)\\), turned round: \\((1 - U, 1 - V)\\).',
+    tex: '\\hat C(u,v)=u+v-\\left[u^{\\theta}+v^{\\theta}-u^{\\theta}v^{\\theta}\\right]^{1/\\theta}',
+    about: 'The Joe copula rotated by 180 degrees, so its strong dependence is in the lower-left corner.',
+    facts: ['Kendall\u2019s \\(\\tau\\) is that of the Joe copula.', 'Lower tail dependence \\(2 - 2^{1/\\theta}\\); none in the upper tail.'],
+    notice: ['Compare with the Clayton copula at the same \\(\\tau\\): both have a spike at (0, 0), but its shape differs.'],
+    history: 'See Nelsen (2006) on rotated copulas.' });
+
+  /* ---------------- Phase 3 helpers for continuous laws ---------------- */
+  /* K_ν(x), the modified Bessel function of the second kind, by the trapezoidal rule on
+     K_ν(x) = ∫ exp(−x cosh t) cosh(νt) dt (0 to ∞); the rule converges geometrically for this integrand. */
+  function besselK(nu, x) {
+    if (x <= 0) return Infinity;
+    var h = 0.1, sum = 0.5 * Math.exp(-x), peak = 0;
+    for (var i = 1; i < 4000; i++) {
+      var t = i * h, e = -x * Math.cosh(t), term = 0.5 * (Math.exp(e + nu * t) + Math.exp(e - nu * t));
+      sum += term; if (term > peak) peak = term;
+      if (term < 1e-18 * sum && term < peak) break;
+    }
+    return sum * h;
+  }
+  A.besselK = besselK;
+  /* A table of the distribution function of a one-dimensional density on the points pts, for drawing
+     values by inversion (within each short piece the value is spread uniformly). */
+  function invTable(key, dens, pts) {
+    return remember('inv' + key, function () {
+      var F = [0];
+      for (var i = 0; i + 1 < pts.length; i++) F.push(F[i] + integrate1(dens, pts[i], pts[i + 1], [], 1));
+      var tot = F[F.length - 1];
+      return { x: pts, F: F.map(function (v) { return v / tot; }) };
+    });
+  }
+  function fromTable(T, u) {
+    var lo = 0, hi = T.F.length - 1;
+    while (hi - lo > 1) { var m = (lo + hi) >> 1; if (T.F[m] <= u) lo = m; else hi = m; }
+    var a = T.F[lo], b = T.F[hi];
+    return T.x[lo] + (b > a ? (u - a) / (b - a) : 0.5) * (T.x[hi] - T.x[lo]);
+  }
+  function tablePts(top, n) {           // geometric near 0, then evenly spaced up to top
+    var out = [0], k;
+    for (k = -40; k < 0; k++) out.push(Math.pow(10, k / 5) * 0.1);
+    for (k = 1; k <= n; k++) out.push(0.1 + (top - 0.1) * k / n);
+    return out;
+  }
+  /* The gamma quantile: solve P(k, x) = Φ(z) (through the upper tail when z > 0), by safeguarded Newton steps. */
+  function gammaZ(k, z) {
+    var lower = z <= 0, target = S.normCdf(lower ? z : -z);
+    var x = k * Math.pow(1 - 1 / (9 * k) + z / (3 * Math.sqrt(k)), 3);
+    if (!(x > 0)) x = Math.exp((Math.log(target) + lgamma(k + 1)) / k);
+    var lo = 0, hi = Infinity;
+    for (var i = 0; i < 100; i++) {
+      var F = lower ? S.gammaP(k, x) : S.gammaQ(k, x), e = lower ? F - target : target - F;
+      if (e > 0) hi = x; else lo = x;
+      var dens = Math.exp((k - 1) * Math.log(x) - x - lgamma(k)), nx = x - e / dens;
+      if (!(nx > lo && nx < hi)) nx = hi === Infinity ? 2 * x + 1 : 0.5 * (lo + hi);
+      if (Math.abs(nx - x) <= 1e-15 * x) { x = nx; break; }
+      x = nx;
+    }
+    return x;
+  }
+  function normPair(p, R) { var z1 = R.norm(), z2 = R.norm(); return [p.s1 * z1, p.s2 * (p.r * z1 + Math.sqrt(1 - p.r * p.r) * z2)]; }
+  function ellDet(p) { return p.s1 * p.s2 * Math.sqrt(1 - p.r * p.r); }
+  var LINREG = {
+    regYX: function (x, p) { return p.r * p.s2 / p.s1 * x; }, regXY: function (y, p) { return p.r * p.s1 / p.s2 * y; },
+    xbreaks: function () { return [0]; }, ybreaks: function (x, p) { return [0, p.r * p.s2 / p.s1 * x]; }
+  };
+  function ell(o) { for (var k in LINREG) if (!o[k]) o[k] = LINREG[k]; o.group = 'elliptical'; o.kind = 'c'; o.params = SCALE3().concat(o.params); add(o); }
+  var QTEX = 'Q=\\frac{1}{1-\\rho^2}\\left[\\frac{x^2}{\\sigma_1^2}-\\frac{2\\rho xy}{\\sigma_1\\sigma_2}+\\frac{y^2}{\\sigma_2^2}\\right]';
+
+  /* ---------------- More elliptical laws ---------------- */
+  ell({ id: 'kotz', name: 'Kotz-type elliptical law', params: [P('n', 'N (shape; 1 gives the normal)', 1, 6, 0.1, 2)],
+    range: function (p) { var k = 3.5 * Math.sqrt(p.n) + 1; return { x: [-k * p.s1, k * p.s1], y: [-k * p.s2, k * p.s2] }; },
+    pdf: function (x, y, p) {
+      var q = ellQ(x, y, p);
+      return Math.exp((p.n - 1) * Math.log(q) - q / 2 - lgamma(p.n) - p.n * Math.LN2) / (PI * ellDet(p));
+    },
+    mom: function (p) { return { mx: 0, my: 0, vx: p.n * p.s1 * p.s1, vy: p.n * p.s2 * p.s2, cov: p.n * p.r * p.s1 * p.s2 }; },
+    sample: function (p, R) { return ellPair(p, R, Math.sqrt(2 * R.gamma(p.n))); },
+    sampler: 'A direction chosen uniformly and \\(Q = 2G\\) with \\(G \\sim \\text{Gamma}(N, 1)\\); the point at radius \\(\\sqrt Q\\) is stretched and sheared to the ellipse.',
+    tex: 'f(x,y)=\\frac{Q^{N-1}e^{-Q/2}}{2^N\\Gamma(N)\\,\\pi\\sigma_1\\sigma_2\\sqrt{1-\\rho^2}},\\quad ' + QTEX,
+    support: 'the whole plane',
+    about: 'An elliptical law whose density is zero at the centre when \\(N > 1\\): the probability sits on a ring, like a volcano with a crater.',
+    facts: ['\\(N = 1\\) is the bivariate normal.', '\\(Q\\) has the gamma law with shape \\(N\\) and scale 2, so \\(V(\\mathbf X) = N\\Sigma\\).',
+      'The highest density is on the ellipse \\(Q = 2(N - 1)\\), not at the centre.'],
+    notice: ['Raise \\(N\\) from 1: the peak at the centre sinks into a crater and the ring widens.'],
+    history: 'S. Kotz (1975), Multivariate distributions at a cross-road; see Fang, Kotz and Ng, Symmetric Multivariate and Related Distributions (1990).',
+    learn: ['joint', 'bvn', 'gammad'] });
+
+  ell({ id: 'power-exp', name: 'Multivariate power exponential law', params: [P('b', 'β (1 gives the normal)', 0.4, 5, 0.05, 2)],
+    range: function (p) { var k = Math.sqrt(Math.pow(18, 1 / p.b)); return { x: [-k * p.s1, k * p.s1], y: [-k * p.s2, k * p.s2] }; },
+    pdf: function (x, y, p) { return Math.exp(-Math.pow(ellQ(x, y, p), p.b) / 2 - lgamma(1 + 1 / p.b) - Math.LN2 / p.b) / (PI * ellDet(p)); },
+    mom: function (p) {
+      var k = Math.exp(Math.LN2 / p.b + lgamma(2 / p.b) - lgamma(1 / p.b)) / 2;
+      return { mx: 0, my: 0, vx: k * p.s1 * p.s1, vy: k * p.s2 * p.s2, cov: k * p.r * p.s1 * p.s2 };
+    },
+    sample: function (p, R) { return ellPair(p, R, Math.sqrt(Math.pow(2 * R.gamma(1 / p.b), 1 / p.b))); },
+    sampler: 'A uniform direction and \\(Q = (2G)^{1/\\beta}\\) with \\(G \\sim \\text{Gamma}(1/\\beta, 1)\\), because \\(Q^\\beta/2\\) has that gamma law.',
+    tex: 'f(x,y)=\\frac{\\exp\\left(-Q^{\\beta}/2\\right)}{\\Gamma(1+1/\\beta)\\,2^{1/\\beta}\\,\\pi\\sigma_1\\sigma_2\\sqrt{1-\\rho^2}},\\quad ' + QTEX,
+    support: 'the whole plane',
+    about: 'One parameter moves the shape from a sharp peak with long tails (\\(\\beta < 1\\)) through the normal (\\(\\beta = 1\\)) to a flat-topped plateau (large \\(\\beta\\)).',
+    facts: ['\\(\\beta = 1\\) is the bivariate normal; \\(\\beta = 1/2\\) is a bivariate Laplace-type law.', '\\(V(\\mathbf X) = \\frac{2^{1/\\beta}\\Gamma(2/\\beta)}{2\\Gamma(1/\\beta)}\\Sigma\\).',
+      'As \\(\\beta \\to \\infty\\) it tends to the uniform law on the ellipse \\(Q \\le 1\\).'],
+    notice: ['Push \\(\\beta\\) up to 5: the bell turns into a table with steep sides.'],
+    history: 'Gomez, Gomez-Villegas and Mar\u00edn (1998), from the univariate law of Subbotin (1923) and Box and Tiao.',
+    learn: ['joint', 'bvn'] });
+
+  /* (2/Q)^a γ(a, Q/2), from the series for the lower incomplete gamma function */
+  function slashH(q, a) {
+    var x = q / 2;
+    if (x > 30) return Math.exp(lgamma(a) + Math.log(S.gammaP(a, x)) - a * Math.log(x));
+    var t = 1 / a, s = t;
+    for (var k = 1; k < 500; k++) { t *= x / (a + k); s += t; if (t < 1e-17 * s) break; }
+    return Math.exp(-x) * s;
+  }
+  ell({ id: 'slash', heavy: true, name: 'Bivariate slash law', params: [P('q', 'q (tail index; tails thicken as q falls)', 2.5, 20, 0.1, 5)],
+    range: function (p) { var k = 4 + 30 / p.q; return { x: [-k * p.s1, k * p.s1], y: [-k * p.s2, k * p.s2] }; },
+    pdf: function (x, y, p) { return p.q / (4 * PI * ellDet(p)) * slashH(ellQ(x, y, p), p.q / 2 + 1); },
+    mom: function (p) { var k = p.q / (p.q - 2); return { mx: 0, my: 0, vx: k * p.s1 * p.s1, vy: k * p.s2 * p.s2, cov: k * p.r * p.s1 * p.s2 }; },
+    sample: function (p, R) { var z = normPair(p, R), w = Math.pow(R.u(), -1 / p.q); return [w * z[0], w * z[1]]; },
+    sampler: 'A normal pair \\(\\mathbf Z\\) with dispersion \\(\\Sigma\\), divided by \\(U^{1/q}\\) with \\(U\\) uniform on (0, 1).',
+    tex: 'f(x,y)=\\frac{q}{4\\pi\\sigma_1\\sigma_2\\sqrt{1-\\rho^2}}\\left(\\frac{2}{Q}\\right)^{a}\\gamma\\!\\left(a,\\tfrac{Q}{2}\\right),\\quad a=\\tfrac q2+1,\\quad ' + QTEX,
+    support: 'the whole plane',
+    about: 'A normal pair divided by a power of a uniform number: near the centre it looks normal, far out its tails fall only like a power of the distance.',
+    facts: ['\\(\\gamma(a, t)\\) is the lower incomplete gamma function.', '\\(V(\\mathbf X) = \\frac{q}{q - 2}\\Sigma\\) for \\(q > 2\\).',
+      'As \\(q \\to \\infty\\) the divisor tends to 1 and the law tends to the normal.'],
+    notice: ['Compare \\(q = 3\\) with the normal: the centres are much alike, the tails are not.'],
+    history: 'The slash law is due to Rogers and Tukey (1972), for testing robust estimators; its multivariate form is in Wang and Genton (2006).',
+    learn: ['joint', 'bvn', 'mixture'] });
+
+  /* an inverse Gaussian value with mean mu and shape lam (Michael, Schucany and Haas, 1976) */
+  function invGauss(mu, lam, R) {
+    var n = R.norm(), y = n * n, x = mu + mu * mu * y / (2 * lam) - mu / (2 * lam) * Math.sqrt(4 * mu * lam * y + mu * mu * y * y);
+    return R.u() <= mu / (mu + x) ? x : mu * mu / x;
+  }
+  ell({ id: 'nig2', name: 'Bivariate normal inverse Gaussian (symmetric)', params: [P('al', 'α (tail heaviness)', 0.3, 5, 0.05, 1), P('dl', 'δ (scale of the mixing law)', 0.2, 5, 0.05, 1)],
+    range: function (p) { var k = 3 * Math.sqrt(p.dl / p.al) + 5 / p.al; return { x: [-k * p.s1, k * p.s1], y: [-k * p.s2, k * p.s2] }; },
+    pdf: function (x, y, p) {
+      var b = p.dl * p.dl + ellQ(x, y, p), z = p.al * Math.sqrt(b);
+      return p.dl * p.al * Math.exp(p.dl * p.al - z) * (1 + 1 / z) / (2 * PI * ellDet(p) * b);
+    },
+    mom: function (p) { var k = p.dl / p.al; return { mx: 0, my: 0, vx: k * p.s1 * p.s1, vy: k * p.s2 * p.s2, cov: k * p.r * p.s1 * p.s2 }; },
+    sample: function (p, R) { var w = Math.sqrt(invGauss(p.dl / p.al, p.dl * p.dl, R)), z = normPair(p, R); return [w * z[0], w * z[1]]; },
+    sampler: 'A normal pair with dispersion \\(W\\Sigma\\), where \\(W\\) is inverse Gaussian with mean \\(\\delta/\\alpha\\) and shape \\(\\delta^2\\) (drawn by the method of Michael, Schucany and Haas).',
+    tex: 'f(x,y)=\\frac{\\alpha\\delta\\,e^{\\alpha\\delta-\\alpha\\sqrt{\\delta^2+Q}}}{2\\pi\\sigma_1\\sigma_2\\sqrt{1-\\rho^2}\\,(\\delta^2+Q)}\\left(1+\\frac{1}{\\alpha\\sqrt{\\delta^2+Q}}\\right),\\quad ' + QTEX,
+    support: 'the whole plane',
+    about: 'A normal law with an inverse Gaussian variance: semi-heavy tails (exponential in the distance) and a rounded peak. It is much used for returns on shares.',
+    facts: ['\\(V(\\mathbf X) = \\frac{\\delta}{\\alpha}\\Sigma\\).', 'In two dimensions the Bessel function in the general formula, \\(K_{3/2}\\), is elementary, which gives the closed form shown.',
+      'Large \\(\\alpha\\) and \\(\\delta\\) with \\(\\delta/\\alpha\\) fixed give the normal.'],
+    notice: ['Lower \\(\\alpha\\) with \\(\\delta/\\alpha\\) fixed: the variance is unchanged but the peak sharpens and the tails lengthen.'],
+    history: 'O. E. Barndorff-Nielsen (1977, 1997) introduced the normal inverse Gaussian law, first for the sizes of sand grains.',
+    learn: ['joint', 'mixture', 'bvn'] });
+
+  ell({ id: 'vg2', name: 'Bivariate variance-gamma (symmetric)', params: [P('lam', 'λ (shape of the gamma variance)', 1.2, 10, 0.1, 2)],
+    range: function (p) { var k = 4 + 3 / Math.sqrt(p.lam); return { x: [-k * p.s1, k * p.s1], y: [-k * p.s2, k * p.s2] }; },
+    pdf: function (x, y, p) {
+      var q = ellQ(x, y, p), l = p.lam, nu = l - 1, c = l * Math.log(l) - lgamma(l) - Math.log(PI * ellDet(p));
+      if (q <= 0) return l / (2 * PI * (l - 1) * ellDet(p));
+      return Math.exp(c + (nu / 2) * Math.log(q / (2 * l))) * besselK(nu, Math.sqrt(2 * l * q));
+    },
+    mom: function (p) { return { mx: 0, my: 0, vx: p.s1 * p.s1, vy: p.s2 * p.s2, cov: p.r * p.s1 * p.s2 }; },
+    sample: function (p, R) { var w = Math.sqrt(R.gamma(p.lam) / p.lam), z = normPair(p, R); return [w * z[0], w * z[1]]; },
+    sampler: 'A normal pair with dispersion \\(W\\Sigma\\), where \\(W \\sim \\text{Gamma}(\\lambda)/\\lambda\\) has mean 1.',
+    tex: 'f(x,y)=\\frac{\\lambda^{\\lambda}}{\\Gamma(\\lambda)\\,\\pi\\sigma_1\\sigma_2\\sqrt{1-\\rho^2}}\\left(\\frac{Q}{2\\lambda}\\right)^{(\\lambda-1)/2}K_{\\lambda-1}\\!\\left(\\sqrt{2\\lambda Q}\\right),\\quad ' + QTEX,
+    support: 'the whole plane',
+    about: 'A normal law whose variance is a gamma variable with mean 1. \\(K\\) is the modified Bessel function of the second kind.',
+    facts: ['\\(\\lambda = 1\\) is the symmetric bivariate Laplace law (open it in the atlas); \\(\\lambda \\to \\infty\\) gives the normal.', '\\(V(\\mathbf X) = \\Sigma\\) for every \\(\\lambda\\); only the shape changes.',
+      'The density at the centre is \\(\\frac{\\lambda}{2\\pi(\\lambda - 1)\\sigma_1\\sigma_2\\sqrt{1-\\rho^2}}\\), which grows without bound as \\(\\lambda \\to 1\\).'],
+    notice: ['Lower \\(\\lambda\\) towards 1.2: the variance stays the same while the peak grows into a spike.'],
+    history: 'Madan and Seneta (1990) used the variance-gamma law for share prices.',
+    learn: ['joint', 'mixture', 'laplace', 'gammad'] });
+
+  /* ---------------- More skewed and transformed laws ---------------- */
+  var SCALE0 = function () { return [P('s1', 'σ₁ (scale of X)', 0.2, 4, 0.1, 1), P('s2', 'σ₂ (scale of Y)', 0.2, 4, 0.1, 1), P('r', 'ρ (correlation of the normal pair)', -0.95, 0.95, 0.05, 0.5)]; };
+  add({ id: 'half-normal2', group: 'skewed', name: 'Bivariate half-normal (sizes of a normal pair)', kind: 'c', params: SCALE0(),
+    range: function (p) { return { x: [0, 3.5 * p.s1], y: [0, 3.5 * p.s2] }; },
+    pdf: function (x, y, p) { return (x < 0 || y < 0) ? 0 : 2 * (phi2(x, y, 0, 0, p.s1, p.s2, p.r) + phi2(x, -y, 0, 0, p.s1, p.s2, p.r)); },
+    mom: function (p) {
+      var c = Math.sqrt(2 / PI), e = (2 / PI) * (Math.sqrt(1 - p.r * p.r) + p.r * Math.asin(p.r));
+      return { mx: c * p.s1, my: c * p.s2, vx: (1 - 2 / PI) * p.s1 * p.s1, vy: (1 - 2 / PI) * p.s2 * p.s2, cov: p.s1 * p.s2 * (e - 2 / PI) };
+    },
+    regYX: function (x, p) {
+      var m = p.r * x / p.s1, s = Math.sqrt(1 - p.r * p.r);
+      return p.s2 * (s * Math.sqrt(2 / PI) * Math.exp(-m * m / (2 * s * s)) + m * (1 - 2 * S.normCdf(-m / s)));
+    },
+    sample: function (p, R) { var z = normPair(p, R); return [Math.abs(z[0]), Math.abs(z[1])]; },
+    sampler: 'A bivariate normal pair \\((Z_1, Z_2)\\); then \\(X = |Z_1|\\), \\(Y = |Z_2|\\).',
+    tex: 'f(x,y)=2\\left[\\phi_2(x,y)+\\phi_2(x,-y)\\right],\\quad x,y\\ge0',
+    support: '\\(x \\ge 0,\\ y \\ge 0\\)',
+    about: 'The sizes, without signs, of a correlated normal pair. \\(\\phi_2\\) is the bivariate normal density with means 0, SDs \\(\\sigma_1, \\sigma_2\\) and correlation \\(\\rho\\).',
+    facts: ['Each marginal is half-normal: \\(E(X) = \\sigma_1\\sqrt{2/\\pi}\\), \\(V(X) = \\sigma_1^2(1 - 2/\\pi)\\).',
+      '\\(E(XY) = \\frac{2\\sigma_1\\sigma_2}{\\pi}\\left(\\sqrt{1-\\rho^2} + \\rho\\arcsin\\rho\\right)\\), so the correlation is always \\(\\ge 0\\), even when \\(\\rho < 0\\).',
+      'The law depends only on \\(|\\rho|\\): \\(\\phi_2(x, y) + \\phi_2(x, -y)\\) is the same for \\(\\rho\\) and \\(-\\rho\\), so the sign of \\(\\rho\\) is lost.'],
+    notice: ['Set \\(\\rho = -0.8\\) and then \\(0.8\\): the surfaces are identical.'],
+    history: 'Folded normal laws go back to Leone, Nelson and Nottingham (1961); the bivariate case to Psarakis and Panaretos (2001).',
+    learn: ['joint', 'transform', 'bvn'] });
+
+  function truncP(r) { return 0.25 + Math.asin(r) / (2 * PI); }
+  function millsInv(a) { return a < -30 ? -a / (1 - 1 / (a * a) + 3 / Math.pow(a, 4)) : S.normPdf(a) / S.normCdf(a); }   // φ(a)/Φ(a)
+  add({ id: 'trunc-normal2', group: 'skewed', name: 'Bivariate normal truncated to the positive quadrant', kind: 'c', params: SCALE0(),
+    range: function (p) { return { x: [0, 3.5 * p.s1], y: [0, 3.5 * p.s2] }; },
+    pdf: function (x, y, p) { return (x < 0 || y < 0) ? 0 : phi2(x, y, 0, 0, p.s1, p.s2, p.r) / truncP(p.r); },
+    mom: function (p) {
+      var P0 = truncP(p.r), w = Math.sqrt(1 - p.r * p.r) / (2 * PI), m = (1 + p.r) / (2 * Math.sqrt(2 * PI) * P0);
+      var e11 = (P0 + p.r * w) / P0, e12 = (p.r * P0 + w) / P0;
+      return { mx: m * p.s1, my: m * p.s2, vx: (e11 - m * m) * p.s1 * p.s1, vy: (e11 - m * m) * p.s2 * p.s2, cov: (e12 - m * m) * p.s1 * p.s2 };
+    },
+    regYX: function (x, p) { var s = Math.sqrt(1 - p.r * p.r), a = p.r * x / p.s1 / s; return p.s2 * (p.r * x / p.s1 + s * millsInv(a)); },
+    regXY: function (y, p) { var s = Math.sqrt(1 - p.r * p.r), a = p.r * y / p.s2 / s; return p.s1 * (p.r * y / p.s2 + s * millsInv(a)); },
+    sample: function (p, R) { for (;;) { var z = normPair(p, R); if (z[0] > 0 && z[1] > 0) return z; } },
+    sampler: 'Normal pairs are drawn until one falls in the positive quadrant (rejection).',
+    tex: 'f(x,y)=\\frac{\\phi_2(x,y)}{P},\\quad P=\\frac14+\\frac{\\arcsin\\rho}{2\\pi},\\quad x,y>0',
+    support: '\\(x > 0,\\ y > 0\\)',
+    about: 'A bivariate normal law with means 0 kept only where both values are positive: what is seen when only positive readings are recorded.',
+    facts: ['\\(P = \\frac14 + \\frac{\\arcsin\\rho}{2\\pi}\\) is the chance that both normal values are positive (Sheppard\u2019s formula).',
+      '\\(E(X) = \\sigma_1\\frac{1+\\rho}{2\\sqrt{2\\pi}\\,P}\\).', 'The regression of \\(Y\\) on \\(X\\) is no longer a straight line: \\(E(Y \\mid x)\\) adds an inverse Mills ratio term.'],
+    notice: ['Make \\(\\rho\\) negative: the probability left in the quadrant hugs the two axes.'],
+    history: 'Truncated bivariate normal moments were found by Rosenbaum (1961).',
+    learn: ['joint', 'truncated', 'bvn'] });
+
+  var BSZ = [-8, -6, -5, -4, -3, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8];
+  function bsZ(x, a, b) { return (Math.sqrt(x / b) - Math.sqrt(b / x)) / a; }
+  function bsT(z, a, b) { var h = a * z / 2; return b * Math.pow(h + Math.sqrt(h * h + 1), 2); }
+  function bsEB(p) {          // E[Z1 R1 Z2 R2] with R = sqrt(1 + a²Z²/4), by integrating over the normal pair
+    return remember('bs' + p.a1 + ',' + p.a2 + ',' + p.r, function () {
+      var s = Math.sqrt(1 - p.r * p.r), g = function (z, a) { return z * Math.sqrt(1 + a * a * z * z / 4); };
+      return integrate1(function (z) {
+        return S.normPdf(z) * g(z, p.a1) * integrate1(function (w) { return S.normPdf(w) * g(p.r * z + s * w, p.a2); }, -10, 10, [-4, -2, 0, 2, 4], 6);
+      }, -10, 10, [-4, -2, 0, 2, 4], 6);
+    });
+  }
+  add({ id: 'birnbaum-saunders2', group: 'skewed', name: 'Bivariate Birnbaum–Saunders (fatigue-life) law', kind: 'c',
+    params: [P('a1', 'α₁ (shape of X)', 0.1, 2, 0.05, 0.5), P('a2', 'α₂ (shape of Y)', 0.1, 2, 0.05, 0.8), P('b1', 'β₁ (median of X)', 0.2, 4, 0.1, 1), P('b2', 'β₂ (median of Y)', 0.2, 4, 0.1, 1),
+      P('r', 'ρ (correlation of the normal pair)', -0.95, 0.95, 0.05, 0.5)],
+    range: function (p) { return { x: [bsT(-4, p.a1, p.b1), bsT(4, p.a1, p.b1)], y: [bsT(-4, p.a2, p.b2), bsT(4, p.a2, p.b2)] }; },
+    xbreaks: function (p) { return BSZ.map(function (z) { return bsT(z, p.a1, p.b1); }); },
+    ybreaks: function (x, p) { return BSZ.map(function (z) { return bsT(z, p.a2, p.b2); }); },
+    pdf: function (x, y, p) {
+      if (x <= 0 || y <= 0) return 0;
+      var j1 = (Math.sqrt(x / p.b1) + Math.sqrt(p.b1 / x)) / (2 * p.a1 * x), j2 = (Math.sqrt(y / p.b2) + Math.sqrt(p.b2 / y)) / (2 * p.a2 * y);
+      return phi2(bsZ(x, p.a1, p.b1), bsZ(y, p.a2, p.b2), 0, 0, 1, 1, p.r) * j1 * j2;
+    },
+    mom: function (p) {
+      var c = p.b1 * p.b2 * (p.a1 * p.a2 * bsEB(p) + p.a1 * p.a1 * p.a2 * p.a2 * p.r * p.r / 2);
+      return { mx: p.b1 * (1 + p.a1 * p.a1 / 2), my: p.b2 * (1 + p.a2 * p.a2 / 2), vx: Math.pow(p.a1 * p.b1, 2) * (1 + 1.25 * p.a1 * p.a1),
+        vy: Math.pow(p.a2 * p.b2, 2) * (1 + 1.25 * p.a2 * p.a2), cov: c };
+    },
+    sample: function (p, R) { var z1 = R.norm(), z2 = p.r * z1 + Math.sqrt(1 - p.r * p.r) * R.norm(); return [bsT(z1, p.a1, p.b1), bsT(z2, p.a2, p.b2)]; },
+    sampler: 'A standard normal pair \\((Z_1, Z_2)\\) with correlation \\(\\rho\\); then \\(X = \\beta_1\\left[\\frac{\\alpha_1Z_1}{2} + \\sqrt{\\left(\\frac{\\alpha_1Z_1}{2}\\right)^2 + 1}\\right]^2\\), and likewise \\(Y\\).',
+    tex: 'f(x,y)=\\phi_2\\!\\left(z_1(x),z_2(y);\\rho\\right)\\,z_1\'(x)\\,z_2\'(y),\\quad z_i(t)=\\frac{1}{\\alpha_i}\\left(\\sqrt{\\frac{t}{\\beta_i}}-\\sqrt{\\frac{\\beta_i}{t}}\\right)',
+    support: '\\(x > 0,\\ y > 0\\)',
+    about: 'A model for the times to failure of two parts that wear under the same repeated stress. Each time is a fixed function of a normal variable, and the two normal variables are correlated.',
+    facts: ['Each marginal is Birnbaum\u2013Saunders: \\(E(X) = \\beta_1(1 + \\alpha_1^2/2)\\), \\(V(X) = (\\alpha_1\\beta_1)^2(1 + 5\\alpha_1^2/4)\\), median \\(\\beta_1\\).',
+      'The covariance has no closed form; the atlas finds it by integrating over the normal pair.', '\\(1/X\\) has the same kind of law, with median \\(1/\\beta_1\\).'],
+    notice: ['Raise \\(\\alpha_1\\): the marginal of \\(X\\) grows a long right tail.'],
+    history: 'Birnbaum and Saunders (1969) derived the law from a model of crack growth; the bivariate form is due to Kundu, Balakrishnan and Jamalizadeh (2010).',
+    learn: ['joint', 'transform', 'bvn'] });
+
+  function nakEXY(p) {
+    var sc = p.om / p.m, s = 0;
+    if (p.rho === 0) return Math.pow(Math.exp(lgamma(p.m + 0.5) - lgamma(p.m)), 2) * sc;
+    for (var k = 0; k < 20000; k++) {
+      var lw = lgamma(p.m + k) - lgamma(p.m) - lgamma(k + 1) + p.m * Math.log(1 - p.rho) + k * Math.log(p.rho);
+      var t = Math.exp(lw + 2 * (lgamma(p.m + k + 0.5) - lgamma(p.m + k)));
+      s += t; if (k > 10 && t < 1e-17 * s) break;
+    }
+    return sc * (1 - p.rho) * s;
+  }
+  add({ id: 'nakagami2', group: 'skewed', name: 'Bivariate Nakagami-m law', kind: 'c',
+    params: [P('m', 'm (shape, common)', 1, 5, 0.1, 1.5), P('om', 'Ω (mean square, common)', 0.5, 4, 0.1, 1), P('rho', 'ρ (correlation of X² and Y²)', 0, 0.9, 0.05, 0.5)],
+    range: function (p) { var t = Math.sqrt(p.om) * (1 + 3 / Math.sqrt(p.m)); return { x: [0, t], y: [0, t] }; },
+    pdf: function (x, y, p) {
+      if (x <= 0 || y <= 0) return 0;
+      var sc = p.om / p.m, u = x * x / sc, v = y * y / sc, rho = p.rho;
+      if (rho === 0 || 2 * Math.sqrt(rho * u * v) / (1 - rho) < 700) return 4 * x * y * kibbleDens(x * x, y * y, p.m, rho, sc);
+      var z = 2 * Math.sqrt(rho * u * v) / (1 - rho), lb = z - 0.5 * Math.log(2 * PI * z);     // far out: the large-z form of ln I
+      return 4 * x * y * Math.exp(((p.m - 1) / 2) * Math.log(u * v / rho) - (u + v) / (1 - rho) - lgamma(p.m) - Math.log(1 - rho) + lb) / (sc * sc);
+    },
+    mom: function (p) {
+      var mx = Math.exp(lgamma(p.m + 0.5) - lgamma(p.m)) * Math.sqrt(p.om / p.m);
+      return { mx: mx, my: mx, vx: p.om - mx * mx, vy: p.om - mx * mx, cov: nakEXY(p) - mx * mx };
+    },
+    sample: function (p, R) {
+      var N = p.rho > 0 ? R.poisson(R.gamma(p.m) * p.rho / (1 - p.rho)) : 0, c = (1 - p.rho) * p.om / p.m;
+      return [Math.sqrt(R.gamma(p.m + N) * c), Math.sqrt(R.gamma(p.m + N) * c)];
+    },
+    sampler: 'A Kibble gamma pair \\((U, V)\\) (shape \\(m\\), scale \\(\\Omega/m\\), correlation \\(\\rho\\)) drawn as a negative binomial mixture; then \\(X = \\sqrt U\\), \\(Y = \\sqrt V\\).',
+    tex: 'f(x,y)=4xy\\,g(x^2,y^2),\\quad g = \\text{the Kibble bivariate gamma density with shape } m,\\ \\text{scale } \\Omega/m,\\ \\text{correlation } \\rho',
+    support: '\\(x > 0,\\ y > 0\\)',
+    about: 'The strengths (amplitudes) of a radio signal received on two nearby aerials. Their squares, the powers, follow the Kibble bivariate gamma law.',
+    facts: ['Each marginal is Nakagami: \\(E(X) = \\frac{\\Gamma(m + 1/2)}{\\Gamma(m)}\\sqrt{\\Omega/m}\\), \\(E(X^2) = \\Omega\\).', '\\(m = 1\\) is the bivariate Rayleigh law.',
+      '\\(E(XY)\\) is a series: given a negative binomial count \\(N\\), \\(X^2\\) and \\(Y^2\\) are independent gamma variables.'],
+    notice: ['Raise \\(m\\): the marginals become nearly normal and the surface a tilted bell.'],
+    history: 'M. Nakagami (1960) fitted the law to fading radio signals; the bivariate form follows from Kibble\u2019s bivariate gamma (1941).',
+    learn: ['joint', 'transform', 'gammad'] });
+
+  /* ---------------- More gamma laws ---------------- */
+  function moranZ(x, k) { return S.gammaP(k, x) < 0.5 ? S.normInv(S.gammaP(k, x)) : -S.normInv(S.gammaQ(k, x)); }
+  function moranEXY(p) {
+    return remember('moran' + p.a1 + ',' + p.a2 + ',' + p.r, function () {
+      var q = glNodes(-9, 9, [-6, -4, -2, -1, 0, 1, 2, 4, 6], 8), X = q.t.map(function (z) { return gammaZ(p.a1, z); }), Y = q.t.map(function (z) { return gammaZ(p.a2, z); });
+      var s = 0;
+      for (var i = 0; i < q.t.length; i++) for (var j = 0; j < q.t.length; j++) s += q.w[i] * q.w[j] * phi2(q.t[i], q.t[j], 0, 0, 1, 1, p.r) * X[i] * Y[j];
+      return s;
+    });
+  }
+  add({ id: 'moran', group: 'gamma', name: 'Moran bivariate gamma (normal copula, gamma marginals)', kind: 'c',
+    params: [P('a1', 'k₁ (shape of X)', 0.5, 8, 0.1, 2), P('a2', 'k₂ (shape of Y)', 0.5, 8, 0.1, 4), P('r', 'ρ (normal correlation)', -0.9, 0.95, 0.05, 0.6)],
+    range: function (p) { return { x: [0, p.a1 + 4.5 * Math.sqrt(p.a1) + 1], y: [0, p.a2 + 4.5 * Math.sqrt(p.a2) + 1] }; },
+    xbreaks: function (p) { return GEO.concat([-3, -2, -1, 0, 1, 2, 3].map(function (z) { return gammaZ(p.a1, z); })); },
+    ybreaks: function (x, p) { return GEO.concat([-3, -2, -1, 0, 1, 2, 3].map(function (z) { return gammaZ(p.a2, z); })); },
+    pdf: function (x, y, p) {
+      if (x <= 0 || y <= 0) return 0;
+      var z1 = moranZ(x, p.a1), z2 = moranZ(y, p.a2), r = p.r;
+      var lc = -(r * r * (z1 * z1 + z2 * z2) - 2 * r * z1 * z2) / (2 * (1 - r * r)) - 0.5 * Math.log(1 - r * r);
+      return Math.exp(lc + (p.a1 - 1) * Math.log(x) - x - lgamma(p.a1) + (p.a2 - 1) * Math.log(y) - y - lgamma(p.a2));
+    },
+    mom: function (p) { return { mx: p.a1, my: p.a2, vx: p.a1, vy: p.a2, cov: moranEXY(p) - p.a1 * p.a2 }; },
+    sample: function (p, R) { var z1 = R.norm(), z2 = p.r * z1 + Math.sqrt(1 - p.r * p.r) * R.norm(); return [gammaZ(p.a1, z1), gammaZ(p.a2, z2)]; },
+    sampler: 'A standard normal pair \\((Z_1, Z_2)\\) with correlation \\(\\rho\\); then \\(X = G_1^{-1}(\\Phi(Z_1))\\) and \\(Y = G_2^{-1}(\\Phi(Z_2))\\), with \\(G_i\\) the gamma distribution functions (inverted numerically).',
+    tex: 'f(x,y)=c_\\rho\\!\\left(G_1(x),G_2(y)\\right)g_1(x)\\,g_2(y),\\quad c_\\rho=\\text{Gaussian copula density},\\ g_i=\\text{gamma}(k_i)\\text{ densities}',
+    support: '\\(x > 0,\\ y > 0\\)',
+    about: 'Gamma marginals of any shapes joined by the normal (Gaussian) copula: the dependence can be negative as well as positive, unlike most bivariate gamma laws.',
+    facts: ['Each marginal is gamma: \\(E(X) = V(X) = k_1\\).', 'The correlation of \\((X, Y)\\) is a little smaller in size than \\(\\rho\\); the atlas finds it by integrating over the normal pair.',
+      'Spearman\u2019s \\(\\rho_S = \\frac{6}{\\pi}\\arcsin\\frac{\\rho}{2}\\), whatever the shapes.'],
+    notice: ['Set \\(\\rho\\) negative: compare with the Kibble or McKay laws, which cannot do this.'],
+    history: 'P. A. P. Moran (1969), Statistical inference with bivariate gamma distributions.',
+    learn: ['joint', 'gammad', 'copula'] });
+
+  function gcJ(p) {
+    return remember('gc' + p.a + ',' + p.b + ',' + p.t, function () {
+      return integrate1(function (y) { return Math.exp((p.b - 1) * Math.log(y) - y - p.a * Math.log1p(p.t * y)); }, 0, 60 + 3 * p.b, [1e-6, 1e-3, 0.1, 1, 3, 10, 30], 12);
+    });
+  }
+  function gcE(p, g) { return integrate1(function (y) { return g(y) * Math.exp((p.b - 1) * Math.log(y) - y - p.a * Math.log1p(p.t * y)); }, 0, 60 + 3 * p.b, [1e-6, 1e-3, 0.1, 1, 3, 10, 30], 12) / gcJ(p); }
+  add({ id: 'gamma-conditionals', group: 'gamma', name: 'Gamma conditionals law', kind: 'c',
+    params: [P('a', 'a (shape of X given Y)', 0.5, 5, 0.1, 2), P('b', 'b (shape of Y given X)', 0.5, 5, 0.1, 3), P('t', 'θ (interaction, 0 = independent)', 0, 4, 0.05, 1)],
+    range: function (p) { return { x: [0, p.a + 4.5 * Math.sqrt(p.a) + 1], y: [0, p.b + 4.5 * Math.sqrt(p.b) + 1] }; },
+    xbreaks: function () { return GEO; }, ybreaks: function () { return GEO; },
+    pdf: function (x, y, p) {
+      if (x <= 0 || y <= 0) return 0;
+      return Math.exp((p.a - 1) * Math.log(x) + (p.b - 1) * Math.log(y) - x - y - p.t * x * y - lgamma(p.a)) / gcJ(p);
+    },
+    mom: function (p) {
+      var a = p.a, t = p.t, mx = gcE(p, function (y) { return a / (1 + t * y); }), my = gcE(p, function (y) { return y; });
+      return { mx: mx, my: my, vx: gcE(p, function (y) { return a * (a + 1) / Math.pow(1 + t * y, 2); }) - mx * mx,
+        vy: gcE(p, function (y) { return y * y; }) - my * my, cov: gcE(p, function (y) { return a * y / (1 + t * y); }) - mx * my };
+    },
+    regYX: function (x, p) { return p.b / (1 + p.t * x); }, regXY: function (y, p) { return p.a / (1 + p.t * y); },
+    sample: function (p, R) {
+      var T = invTable('gc' + p.a + ',' + p.b + ',' + p.t, function (y) { return y <= 0 ? 0 : Math.exp((p.b - 1) * Math.log(y) - y - p.a * Math.log1p(p.t * y)); }, tablePts(60 + 3 * p.b, 4000));
+      var y = fromTable(T, R.u());
+      return [R.gamma(p.a) / (1 + p.t * y), y];
+    },
+    sampler: '\\(Y\\) from its marginal \\(\\propto y^{b-1}e^{-y}(1+\\theta y)^{-a}\\) by inverting a table of its distribution function; then \\(X \\mid Y = y\\) is gamma with shape \\(a\\) and rate \\(1 + \\theta y\\).',
+    tex: 'f(x,y)=k\\,x^{a-1}y^{b-1}e^{-x-y-\\theta xy},\\quad x,y>0',
+    support: '\\(x > 0,\\ y > 0\\)',
+    about: 'Every conditional law is gamma: \\(X \\mid Y = y\\) has shape \\(a\\) and rate \\(1 + \\theta y\\), and \\(Y \\mid X = x\\) has shape \\(b\\) and rate \\(1 + \\theta x\\). The joint law is fixed by that alone.',
+    facts: ['\\(\\theta = 0\\) is independence; \\(\\theta > 0\\) gives negative correlation, never positive.', '\\(E(Y \\mid x) = \\frac{b}{1 + \\theta x}\\): a regression curve that is a hyperbola.',
+      '\\(a = b = 1\\) is the exponential conditionals law of Arnold and Strauss.', 'The constant \\(k\\) needs a one-dimensional integral (a confluent hypergeometric function).'],
+    notice: ['Raise \\(\\theta\\): the probability is squeezed into an L shape along the two axes.'],
+    history: 'Arnold, Castillo and Sarabia, Conditional Specification of Statistical Models (1999).',
+    learn: ['joint', 'conditional', 'gammad'] });
+
+  /* ---------------- Built from conditionals (phase 3) ---------------- */
+  function pcM(s, p) { return Math.exp((1 - p.a) * s) / (1 + p.t * Math.expm1(s)); }      // the marginal of Y in s = ln(1 + y), up to a constant
+  function pcE(p, g) {
+    var I = function (h) { return integrate1(function (s) { return h(Math.expm1(s)) * pcM(s, p); }, 0, 90, [0.5, 1, 2, 4, 8, 16, 32], 12); };
+    return remember('pc' + p.a + ',' + p.t + ',' + g.name, function () { return I(g) / I(function () { return 1; }); });
+  }
+  add({ id: 'pareto-conditionals', group: 'built', heavy: true, name: 'Pareto conditionals law', kind: 'c',
+    params: [P('a', 'α (tail index)', 3, 10, 0.1, 5), P('t', 'θ (1 = independent)', 0.05, 4, 0.05, 0.5)],
+    range: function (p) { var top = 3 * (Math.pow(200, 1 / p.a) - 1) + 0.5; return { x: [0, top], y: [0, top] }; },
+    pdf: function (x, y, p) {
+      if (x < 0 || y < 0) return 0;
+      var J = remember('pcJ' + p.a + ',' + p.t, function () { return integrate1(function (s) { return pcM(s, p); }, 0, 90, [0.5, 1, 2, 4, 8, 16, 32], 12); });
+      return p.a / J * Math.pow(1 + x + y + p.t * x * y, -(p.a + 1));
+    },
+    mom: function (p) {
+      var a = p.a, t = p.t;
+      var m = pcE(p, function ey(y) { return y; }), m2 = pcE(p, function ey2(y) { return y * y; });
+      var xy = pcE(p, function exy(y) { return y * (1 + y) / ((a - 1) * (1 + t * y)); });
+      return { mx: m, my: m, vx: m2 - m * m, vy: m2 - m * m, cov: xy - m * m };
+    },
+    regYX: function (x, p) { return (1 + x) / ((p.a - 1) * (1 + p.t * x)); },
+    regXY: function (y, p) { return (1 + y) / ((p.a - 1) * (1 + p.t * y)); },
+    sample: function (p, R) {
+      var pts = []; for (var i = 0; i <= 4000; i++) pts.push(60 * i / 4000);
+      var T = invTable('pc' + p.a + ',' + p.t, function (s) { return pcM(s, p); }, pts);
+      var y = Math.expm1(fromTable(T, R.u())), sc = (1 + y) / (1 + p.t * y);
+      return [sc * (Math.pow(R.u(), -1 / p.a) - 1), y];
+    },
+    sampler: '\\(Y\\) from its marginal \\(\\propto \\frac{(1+y)^{-\\alpha}}{1+\\theta y}\\) by inverting a table of its distribution function; then \\(X \\mid Y = y\\) is Lomax (Pareto II) with shape \\(\\alpha\\) and scale \\(\\frac{1+y}{1+\\theta y}\\).',
+    tex: 'f(x,y)=k\\,(1+x+y+\\theta xy)^{-(\\alpha+1)},\\quad x,y>0',
+    support: '\\(x > 0,\\ y > 0\\)',
+    about: 'Every conditional law is a Pareto (Lomax) law: given \\(Y = y\\), \\(X\\) is Lomax with shape \\(\\alpha\\) and scale \\(\\frac{1+y}{1+\\theta y}\\).',
+    facts: ['\\(\\theta = 1\\) is independence: \\(1 + x + y + xy = (1+x)(1+y)\\).', '\\(E(Y \\mid x) = \\frac{1 + x}{(\\alpha - 1)(1 + \\theta x)}\\), which rises with \\(x\\) when \\(\\theta < 1\\) and falls when \\(\\theta > 1\\).',
+      'The marginal density of \\(X\\) is proportional to \\(\\frac{(1+x)^{-\\alpha}}{1+\\theta x}\\); it is not itself a Pareto law unless \\(\\theta = 1\\).'],
+    notice: ['Move \\(\\theta\\) through 1: the regression curve on the contour map turns from rising to falling.'],
+    history: 'Arnold (1987); Arnold, Castillo and Sarabia (1999).',
+    learn: ['joint', 'conditional', 'pareto'] });
+
+  add({ id: 'normal-parabola', group: 'built', name: 'Normal variable and a noisy square (uncorrelated but dependent)', kind: 'c',
+    params: [P('s1', 'σ₁ (SD of X)', 0.3, 2, 0.05, 1), P('a', 'a (curvature)', -2, 2, 0.05, 1), P('sg', 'σ (noise SD)', 0.1, 2, 0.05, 0.5)],
+    range: function (p) {
+      var top = p.a * 9 * p.s1 * p.s1;
+      return { x: [-3.5 * p.s1, 3.5 * p.s1], y: [Math.min(0, top) - 3.5 * p.sg, Math.max(0, top) + 3.5 * p.sg] };
+    },
+    pdf: function (x, y, p) { return S.normPdf(x / p.s1) / p.s1 * S.normPdf((y - p.a * x * x) / p.sg) / p.sg; },
+    ybreaks: function (x, p) { var c = p.a * x * x; return [c - 3 * p.sg, c, c + 3 * p.sg]; },
+    mom: function (p) { var v = p.s1 * p.s1; return { mx: 0, my: p.a * v, vx: v, vy: 2 * p.a * p.a * v * v + p.sg * p.sg, cov: 0 }; },
+    regYX: function (x, p) { return p.a * x * x; }, regXY: function () { return 0; },
+    sample: function (p, R) { var x = p.s1 * R.norm(); return [x, p.a * x * x + p.sg * R.norm()]; },
+    sampler: '\\(X = \\sigma_1Z_1\\), then \\(Y = aX^2 + \\sigma Z_2\\), with \\(Z_1, Z_2\\) independent standard normal.',
+    tex: 'f(x,y)=\\frac{1}{\\sigma_1}\\phi\\!\\left(\\frac{x}{\\sigma_1}\\right)\\frac{1}{\\sigma}\\phi\\!\\left(\\frac{y-ax^2}{\\sigma}\\right)',
+    support: 'the whole plane',
+    about: '\\(Y\\) is almost a function of \\(X\\), yet their correlation is exactly zero. Correlation measures only straight-line dependence.',
+    facts: ['\\(\\text{Cov}(X, Y) = aE(X^3) = 0\\), because the normal law is symmetric.', '\\(E(Y \\mid x) = ax^2\\): the regression curve is a parabola, while \\(E(X \\mid y) = 0\\) for every \\(y\\).',
+      '\\(V(Y) = 2a^2\\sigma_1^4 + \\sigma^2\\).'],
+    notice: ['Shrink \\(\\sigma\\) to 0.1: the surface becomes a thin parabolic ridge, and the summary still says the correlation is 0.'],
+    history: 'A standard warning example in courses on correlation.',
+    learn: ['joint', 'condexp', 'pearson'] });
+
+  /* ---------------- More Pareto and bounded laws ---------------- */
+  add({ id: 'bivariate-f', group: 'bounded', heavy: true, name: 'Bivariate F law (common denominator)', kind: 'c',
+    params: [P('n0', 'ν₀ (degrees of freedom of the shared denominator)', 5, 40, 0.5, 12), P('n1', 'ν₁ (numerator of X)', 1, 30, 0.5, 4), P('n2', 'ν₂ (numerator of Y)', 1, 30, 0.5, 6)],
+    range: function (p) {
+      var m = p.n0 / (p.n0 - 2), v = function (n) { return 2 * p.n0 * p.n0 * (n + p.n0 - 2) / (n * Math.pow(p.n0 - 2, 2) * Math.max(p.n0 - 4, 0.5)); };
+      return { x: [0, m + 4 * Math.sqrt(v(p.n1))], y: [0, m + 4 * Math.sqrt(v(p.n2))] };
+    },
+    pdf: function (x, y, p) {
+      if (x <= 0 || y <= 0) return 0;
+      var n = p.n0 + p.n1 + p.n2;
+      return Math.exp(lgamma(n / 2) - lgamma(p.n0 / 2) - lgamma(p.n1 / 2) - lgamma(p.n2 / 2) + (p.n0 * Math.log(p.n0) + p.n1 * Math.log(p.n1) + p.n2 * Math.log(p.n2)) / 2 +
+        (p.n1 / 2 - 1) * Math.log(x) + (p.n2 / 2 - 1) * Math.log(y) - (n / 2) * Math.log(p.n0 + p.n1 * x + p.n2 * y));
+    },
+    mom: function (p) {
+      var n0 = p.n0, m = n0 / (n0 - 2);
+      if (n0 <= 4) return { mx: m, my: m, vx: NaN, vy: NaN, cov: NaN, why: 'The variances exist only for ν₀ > 4.' };
+      var v = function (n) { return 2 * n0 * n0 * (n + n0 - 2) / (n * (n0 - 2) * (n0 - 2) * (n0 - 4)); };
+      return { mx: m, my: m, vx: v(p.n1), vy: v(p.n2), cov: 2 * n0 * n0 / ((n0 - 2) * (n0 - 2) * (n0 - 4)) };
+    },
+    regYX: function (x, p) { return (p.n0 + p.n1 * x) / (p.n0 + p.n1 - 2); }, regXY: function (y, p) { return (p.n0 + p.n2 * y) / (p.n0 + p.n2 - 2); },
+    sample: function (p, R) { var d = 2 * R.gamma(p.n0 / 2) / p.n0; return [2 * R.gamma(p.n1 / 2) / p.n1 / d, 2 * R.gamma(p.n2 / 2) / p.n2 / d]; },
+    sampler: 'Three independent chi-square variables \\(U_0, U_1, U_2\\) (each \\(2\\times\\)Gamma); \\(X = \\frac{U_1/\\nu_1}{U_0/\\nu_0}\\), \\(Y = \\frac{U_2/\\nu_2}{U_0/\\nu_0}\\).',
+    tex: 'f(x,y)=\\frac{\\Gamma\\left(\\frac{\\nu}{2}\\right)\\nu_0^{\\nu_0/2}\\nu_1^{\\nu_1/2}\\nu_2^{\\nu_2/2}}{\\Gamma\\left(\\frac{\\nu_0}{2}\\right)\\Gamma\\left(\\frac{\\nu_1}{2}\\right)\\Gamma\\left(\\frac{\\nu_2}{2}\\right)}\\,\\frac{x^{\\nu_1/2-1}y^{\\nu_2/2-1}}{(\\nu_0+\\nu_1x+\\nu_2y)^{\\nu/2}},\\quad \\nu=\\nu_0+\\nu_1+\\nu_2',
+    support: '\\(x > 0,\\ y > 0\\)',
+    about: 'Two F ratios that share the same denominator, as when two treatment mean squares are each divided by the same error mean square in an analysis of variance.',
+    facts: ['Each marginal is an F law: \\(X \\sim F(\\nu_1, \\nu_0)\\), \\(E(X) = \\frac{\\nu_0}{\\nu_0 - 2}\\).', '\\(\\text{Cov}(X, Y) = \\frac{2\\nu_0^2}{(\\nu_0-2)^2(\\nu_0-4)} > 0\\): the shared denominator always gives positive correlation.',
+      '\\(E(Y \\mid x) = \\frac{\\nu_0 + \\nu_1x}{\\nu_0 + \\nu_1 - 2}\\), a straight line.', 'It is the inverted Dirichlet law with the variables rescaled.'],
+    notice: ['Raise \\(\\nu_0\\): the shared denominator varies less, and the correlation fades.'],
+    history: 'The joint law of F ratios with a common denominator appears in Kimball (1951) and in work on simultaneous tests in ANOVA.',
+    learn: ['joint', 'fdist', 'beta2'] });
+
+  function burrMom(c, k, r) { return Math.exp(lgamma(k - r / c) + lgamma(1 + r / c) - lgamma(k)); }
+  add({ id: 'burr2', group: 'bounded', heavy: true, name: 'Bivariate Burr XII law (Takahasi)', kind: 'c',
+    params: [P('c1', 'c₁ (shape of X)', 0.5, 5, 0.1, 2), P('c2', 'c₂ (shape of Y)', 0.5, 5, 0.1, 3), P('k', 'k (tail shape)', 0.5, 8, 0.1, 3)],
+    range: function (p) { var q = Math.pow(0.005, -1 / p.k) - 1; return { x: [0, Math.pow(q, 1 / p.c1)], y: [0, Math.pow(q, 1 / p.c2)] }; },
+    pdf: function (x, y, p) {
+      if (x <= 0 || y <= 0) return 0;
+      var a = Math.pow(x, p.c1), b = Math.pow(y, p.c2);
+      return p.k * (p.k + 1) * p.c1 * p.c2 * a * b / (x * y) * Math.pow(1 + a + b, -p.k - 2);
+    },
+    mom: function (p) {
+      if (p.k * p.c1 <= 2 || p.k * p.c2 <= 2) return { mx: NaN, my: NaN, vx: NaN, vy: NaN, cov: NaN, why: 'The variances exist only when k·c₁ > 2 and k·c₂ > 2.' };
+      var mx = burrMom(p.c1, p.k, 1), my = burrMom(p.c2, p.k, 1);
+      var exy = Math.exp(lgamma(1 + 1 / p.c1) + lgamma(1 + 1 / p.c2) + lgamma(p.k - 1 / p.c1 - 1 / p.c2) - lgamma(p.k));
+      return { mx: mx, my: my, vx: burrMom(p.c1, p.k, 2) - mx * mx, vy: burrMom(p.c2, p.k, 2) - my * my, cov: exy - mx * my };
+    },
+    regYX: function (x, p) { return Math.exp(lgamma(1 + 1 / p.c2) + lgamma(p.k + 1 - 1 / p.c2) - lgamma(p.k + 1)) * Math.pow(1 + Math.pow(x, p.c1), 1 / p.c2); },
+    regXY: function (y, p) { return Math.exp(lgamma(1 + 1 / p.c1) + lgamma(p.k + 1 - 1 / p.c1) - lgamma(p.k + 1)) * Math.pow(1 + Math.pow(y, p.c2), 1 / p.c1); },
+    sample: function (p, R) { var w = R.gamma(p.k); return [Math.pow(R.exp() / w, 1 / p.c1), Math.pow(R.exp() / w, 1 / p.c2)]; },
+    sampler: 'A gamma frailty \\(W \\sim \\text{Gamma}(k)\\); given \\(W\\), \\(X = (E_1/W)^{1/c_1}\\) and \\(Y = (E_2/W)^{1/c_2}\\) with \\(E_1, E_2\\) independent exponentials.',
+    tex: 'P(X>x,\\,Y>y)=\\left(1+x^{c_1}+y^{c_2}\\right)^{-k},\\quad x,y>0',
+    support: '\\(x > 0,\\ y > 0\\)',
+    about: 'Two Burr XII variables that share a gamma frailty: one unseen common factor makes both large or both small.',
+    facts: ['Each marginal is Burr XII: \\(P(X > x) = (1 + x^{c_1})^{-k}\\).', '\\(c_1 = c_2 = 1\\) is the bivariate Lomax law.',
+      '\\(E(XY) = \\frac{\\Gamma(1 + 1/c_1)\\Gamma(1 + 1/c_2)\\Gamma(k - 1/c_1 - 1/c_2)}{\\Gamma(k)}\\).', 'Its survival copula (the copula of the survival function) is the Clayton copula with \\(\\theta = 1/k\\).'],
+    notice: ['Lower \\(k\\): the frailty varies more, the dependence grows, and the tails lengthen.'],
+    history: 'K. Takahasi (1965), Note on the multivariate Burr\u2019s distribution; I. W. Burr (1942) gave the univariate family.',
+    learn: ['joint', 'pareto', 'mixture'] });
+
+  /* ---------------- More Bayesian laws ---------------- */
+  add({ id: 'normal-inv-gamma', group: 'bayes', heavy: true, name: 'Normal–inverse-gamma prior (mean and variance)', kind: 'c',
+    params: [P('m0', 'm₀ (prior mean of μ)', -3, 3, 0.1, 0), P('ka', 'κ (prior sample size)', 0.2, 5, 0.1, 1), P('a', 'a (shape of σ²)', 3, 10, 0.1, 5), P('b', 'b (scale of σ²)', 0.2, 5, 0.1, 2)],
+    range: function (p) {
+      var my = p.b / (p.a - 1), vy = my * my / (p.a - 2), sx = Math.sqrt(my / p.ka);
+      return { x: [p.m0 - 4.5 * sx, p.m0 + 4.5 * sx], y: [0, my + 5 * Math.sqrt(vy)] };
+    },
+    pdf: function (x, y, p) {
+      if (y <= 0) return 0;
+      var d = x - p.m0;
+      return Math.exp(0.5 * Math.log(p.ka / (2 * PI * y)) - p.ka * d * d / (2 * y) + p.a * Math.log(p.b) - lgamma(p.a) - (p.a + 1) * Math.log(y) - p.b / y);
+    },
+    mom: function (p) {
+      var my = p.b / (p.a - 1);
+      return { mx: p.m0, my: my, vx: my / p.ka, vy: my * my / (p.a - 2), cov: 0 };
+    },
+    regYX: function (x, p) { var d = x - p.m0; return (p.b + p.ka * d * d / 2) / (p.a - 0.5); }, regXY: function (y, p) { return p.m0; },
+    sample: function (p, R) { var y = p.b / R.gamma(p.a); return [p.m0 + Math.sqrt(y / p.ka) * R.norm(), y]; },
+    sampler: '\\(\\sigma^2 = b/G\\) with \\(G \\sim \\text{Gamma}(a)\\); then \\(\\mu \\sim N(m_0, \\sigma^2/\\kappa)\\).',
+    tex: 'f(\\mu,\\sigma^2)=\\sqrt{\\frac{\\kappa}{2\\pi\\sigma^2}}\\,e^{-\\kappa(\\mu-m_0)^2/(2\\sigma^2)}\\cdot\\frac{b^a}{\\Gamma(a)}(\\sigma^2)^{-a-1}e^{-b/\\sigma^2}',
+    support: '\\(-\\infty < \\mu < \\infty,\\ \\sigma^2 > 0\\) (horizontal axis \\(\\mu\\), vertical axis \\(\\sigma^2\\))',
+    about: 'The conjugate prior for the mean and the variance of a normal sample: \\(\\sigma^2\\) is inverse gamma and, given \\(\\sigma^2\\), \\(\\mu\\) is normal with variance \\(\\sigma^2/\\kappa\\).',
+    facts: ['\\(\\mu\\) and \\(\\sigma^2\\) are uncorrelated but not independent: the spread of \\(\\mu\\) grows with \\(\\sigma^2\\).', 'Marginally, \\(\\mu\\) has a Student \\(t\\) law with \\(2a\\) degrees of freedom.',
+      '\\(E(\\sigma^2 \\mid \\mu) = \\frac{b + \\kappa(\\mu - m_0)^2/2}{a - 1/2}\\): a parabola.', 'It is the normal\u2013gamma prior of this atlas with the precision \\(1/\\sigma^2\\) replaced by the variance.'],
+    notice: ['The contours are shaped like a funnel: a narrow neck near \\(\\sigma^2 = 0\\) and a wide mouth higher up.'],
+    history: 'Conjugate priors for the normal model are set out in Raiffa and Schlaifer (1961) and DeGroot (1970).',
+    learn: ['joint', 'bayes', 'gammad'] });
+
+  /* ---------------- More lifetimes ---------------- */
+  function mowR(lam, other, s) {     // ∫ other·u^s e^{−other·u} λ^{−s} γ(1+s, λu) du
+    return integrate1(function (u) { return other * Math.pow(u, s) * Math.exp(-other * u) * Math.exp(lgamma(1 + s) - s * Math.log(lam)) * S.gammaP(1 + s, lam * u); },
+      0, 80 / other, [0.01 / other, 0.1 / other, 1 / other, 3 / other, 10 / other, 30 / other], 12);
+  }
+  add({ id: 'mo-weibull', group: 'lifetime', name: 'Marshall–Olkin bivariate Weibull', kind: 'c',
+    params: [P('l1', 'λ₁ (shock to X only)', 0.2, 3, 0.1, 1), P('l2', 'λ₂ (shock to Y only)', 0.2, 3, 0.1, 1), P('l12', 'λ₁₂ (common shock)', 0, 3, 0.1, 0.5), P('c', 'c (Weibull shape)', 0.5, 4, 0.1, 2)],
+    range: function (p) { var m = Math.min(p.l1 + p.l12, p.l2 + p.l12), t = Math.pow(4.6 / m, 1 / p.c); return { x: [0, t], y: [0, t] }; },
+    pdf: function (x, y, p) {
+      if (x <= 0 || y <= 0) return 0;
+      var c = p.c, a = p.l1 + p.l12, b = p.l2 + p.l12, xc = Math.pow(x, c), yc = Math.pow(y, c), k = c * c * Math.pow(x * y, c - 1);
+      var hi = a * p.l2 * k * Math.exp(-a * xc - p.l2 * yc), lo = p.l1 * b * k * Math.exp(-p.l1 * xc - b * yc);
+      return x > y ? hi : y > x ? lo : 0.5 * (hi + lo);       // on x = y: mean of the two sides
+    },
+    ybreaks: function (x) { return [x]; },
+    singular: function (p) {
+      var L = p.l1 + p.l2 + p.l12;
+      return { mass: p.l12 / L, line: 'x = y', density: function (t) { return p.l12 * p.c * Math.pow(t, p.c - 1) * Math.exp(-L * Math.pow(t, p.c)); } };
+    },
+    mom: function (p) {
+      var s = 1 / p.c, a = p.l1 + p.l12, b = p.l2 + p.l12, L = p.l1 + p.l2 + p.l12;
+      var mx = Math.exp(lgamma(1 + s)) * Math.pow(a, -s), my = Math.exp(lgamma(1 + s)) * Math.pow(b, -s);
+      var exy = mowR(p.l2, a, s) + mowR(p.l1, b, s) + p.l12 * Math.exp(lgamma(1 + 2 * s)) * Math.pow(L, -1 - 2 * s);
+      return { mx: mx, my: my, vx: Math.exp(lgamma(1 + 2 * s)) * Math.pow(a, -2 * s) - mx * mx, vy: Math.exp(lgamma(1 + 2 * s)) * Math.pow(b, -2 * s) - my * my, cov: exy - mx * my };
+    },
+    sample: function (p, R) {
+      var e1 = R.exp() / p.l1, e2 = R.exp() / p.l2, e3 = p.l12 > 0 ? R.exp() / p.l12 : Infinity;
+      return [Math.pow(Math.min(e1, e3), 1 / p.c), Math.pow(Math.min(e2, e3), 1 / p.c)];
+    },
+    sampler: 'Three independent exponential shocks \\(E_1, E_2, E_{12}\\); \\(X = \\min(E_1, E_{12})^{1/c}\\), \\(Y = \\min(E_2, E_{12})^{1/c}\\).',
+    tex: 'P(X>x,\\,Y>y)=\\exp\\left\\{-\\lambda_1x^c-\\lambda_2y^c-\\lambda_{12}\\max(x,y)^c\\right\\}',
+    support: '\\(x > 0,\\ y > 0\\), with a line of probability on \\(x = y\\)',
+    about: 'The Marshall\u2013Olkin shock model on a Weibull time scale: \\(X^c\\) and \\(Y^c\\) are a Marshall\u2013Olkin exponential pair. The common shock again puts probability \\(\\lambda_{12}/\\lambda\\) on the line \\(x = y\\).',
+    facts: ['Marginals are Weibull with shape \\(c\\): \\(P(X > x) = e^{-(\\lambda_1+\\lambda_{12})x^c}\\).', '\\(c = 1\\) is the Marshall\u2013Olkin exponential law.',
+      'Probability \\(\\lambda_{12}/\\lambda\\) lies on the diagonal, \\(\\lambda = \\lambda_1 + \\lambda_2 + \\lambda_{12}\\); the surface shows the rest.', '\\(E(XY)\\) needs two one-dimensional integrals with the incomplete gamma function; the atlas works them out.'],
+    notice: ['Raise \\(c\\) above 1: failures bunch up around a typical age instead of being most likely at the start.'],
+    history: 'Marshall and Olkin (1967) gave the Weibull form beside the exponential one.',
+    learn: ['joint', 'weibull', 'expo'] });
+
+  /* ---------------- More logistic laws ---------------- */
+  function logisF(x) { return x >= 0 ? 1 / (1 + Math.exp(-x)) : Math.exp(x) / (1 + Math.exp(x)); }
+  function logisf(x) { var e = Math.exp(-Math.abs(x)); return e / ((1 + e) * (1 + e)); }
+  function dilog(z) {          // Li₂(z) = Σ z^k / k², for −1 ≤ z ≤ 1
+    if (z === 1) return PI * PI / 6;
+    if (z < 0) { var w = z / (z - 1); return -dilog(w) - 0.5 * Math.pow(Math.log1p(-z), 2); }
+    if (z > 0.5) return PI * PI / 6 - Math.log(z) * Math.log1p(-z) - dilog(1 - z);
+    var s = 0, t = 1;
+    for (var k = 1; k < 200; k++) { t *= z; s += t / (k * k); if (t < 1e-18) break; }
+    return s;
+  }
+  A.dilog = dilog;
+  add({ id: 'fgm-logistic', group: 'logistic', name: 'FGM law with logistic marginals', kind: 'c', params: [P('t', 'θ', -1, 1, 0.05, 0.8)],
+    range: function () { return { x: [-7, 7], y: [-7, 7] }; },
+    pdf: function (x, y, p) { return logisf(x) * logisf(y) * (1 + p.t * (1 - 2 * logisF(x)) * (1 - 2 * logisF(y))); },
+    mom: function (p) { var v = PI * PI / 3; return { mx: 0, my: 0, vx: v, vy: v, cov: p.t }; },
+    regYX: function (x, p) { return p.t * (2 * logisF(x) - 1); }, regXY: function (y, p) { return p.t * (2 * logisF(y) - 1); },
+    sample: function (p, R) { var u = R.u(), v = fgmInv(p.t * (1 - 2 * u), R.u()); return [Math.log(u / (1 - u)), Math.log(v / (1 - v))]; },
+    sampler: 'An FGM copula pair \\((U, V)\\) (by inverting the conditional distribution, a quadratic); then \\(X = \\ln\\frac{U}{1-U}\\), \\(Y = \\ln\\frac{V}{1-V}\\).',
+    tex: 'f(x,y)=f(x)f(y)\\left[1+\\theta\\left(1-2F(x)\\right)\\left(1-2F(y)\\right)\\right],\\quad F(x)=\\frac{1}{1+e^{-x}},\\ f=F(1-F)',
+    support: 'the whole plane',
+    about: 'The FGM copula with logistic marginals. The logistic density is \\(F(1 - F)\\), which makes the covariance come out as simply \\(\\theta\\).',
+    facts: ['\\(\\text{Cov}(X, Y) = \\theta\\left[\\int F(1 - F)\\,dx\\right]^2 = \\theta\\), so \\(\\text{Corr}(X, Y) = 3\\theta/\\pi^2\\), at most about 0.30.',
+      '\\(E(Y \\mid x) = \\theta\\,(2F(x) - 1)\\): an S-shaped regression curve.', 'Each marginal is the standard logistic law, with variance \\(\\pi^2/3\\).'],
+    notice: ['The regression curve on the contour map flattens out at \\(\\pm\\theta\\) on both sides.'],
+    history: 'Farlie (1960), Gumbel (1960) and Morgenstern (1956).',
+    learn: ['joint', 'copula'] });
+
+  /* the AMH copula's conditional distribution ∂C/∂u = v[1 − θ(1 − v)] / [1 − θ(1 − u)(1 − v)]² */
+  var amhSample = hsampler(function (u, v, p) { var D = 1 - p.t * (1 - u) * (1 - v); return v * (1 - p.t * (1 - v)) / (D * D); });
+  add({ id: 'amh-logistic', group: 'logistic', name: 'Ali–Mikhail–Haq bivariate logistic', kind: 'c', params: [P('t', 'θ (1 gives Gumbel’s logistic)', -1, 0.95, 0.05, 0.6)],
+    range: function () { return { x: [-7, 7], y: [-7, 7] }; },
+    pdf: function (x, y, p) {
+      var a = Math.exp(-x), b = Math.exp(-y), q = 1 - p.t, D = 1 + a + b + q * a * b;
+      return a * b * (2 * (1 + q * a) * (1 + q * b) - q * D) / (D * D * D);
+    },
+    mom: function (p) { var v = PI * PI / 3; return { mx: 0, my: 0, vx: v, vy: v, cov: dilog(p.t) }; },
+    sample: function (p, R) { var q = amhSample(p, R); return [Math.log(q[0] / (1 - q[0])), Math.log(q[1] / (1 - q[1]))]; },
+    sampler: 'An Ali\u2013Mikhail\u2013Haq copula pair \\((U, V)\\); then \\(X = \\ln\\frac{U}{1-U}\\), \\(Y = \\ln\\frac{V}{1-V}\\).',
+    tex: 'F(x,y)=\\frac{1}{1+e^{-x}+e^{-y}+(1-\\theta)e^{-x-y}},\\quad -1\\le\\theta<1',
+    support: 'the whole plane',
+    about: 'The law from which Ali, Mikhail and Haq built their copula: logistic marginals and a distribution function that is a simple fraction.',
+    facts: ['\\(\\theta = 0\\) is independence; \\(\\theta \\to 1\\) gives Gumbel\u2019s bivariate logistic law (in the atlas), with correlation 1/2.',
+      '\\(\\text{Cov}(X, Y) = \\sum_{k\\ge1}\\theta^k/k^2 = \\text{Li}_2(\\theta)\\), the dilogarithm; the correlation runs from \\(-1/4\\) at \\(\\theta = -1\\) towards \\(1/2\\).',
+      'That sum comes from expanding the AMH copula as \\(uv\\sum_k\\theta^k(1-u)^k(1-v)^k\\) and integrating term by term.'],
+    notice: ['At \\(\\theta = -1\\) the tilt is the strongest negative one this family allows.'],
+    history: 'M. M. Ali, N. N. Mikhail and M. S. Haq (1978).',
+    learn: ['joint', 'copula'] });
+
+  /* ---------------- More extreme values ---------------- */
+  add({ id: 'frechet-logistic', group: 'extreme', heavy: true, name: 'Bivariate Fréchet (logistic dependence)', kind: 'c',
+    params: [P('al', 'α (tail index of each marginal)', 3, 10, 0.1, 5), P('m', 'm (dependence; 1 = independent)', 1, 5, 0.05, 2)],
+    range: function (p) { var t = Math.pow(0.005, -1 / p.al) * 1.2; return { x: [0, t], y: [0, t] }; },
+    pdf: function (x, y, p) {
+      if (x <= 0 || y <= 0) return 0;
+      return A.byId('bev-logistic').pdf(p.al * Math.log(x), p.al * Math.log(y), { m: p.m }) * p.al * p.al / (x * y);
+    },
+    xbreaks: function (p) { return [1e-12, 1e-6, 1e-3, 0.05, 0.3, 0.7, 0.95].map(function (q) { return Math.pow(-Math.log(q), -1 / p.al); }); },
+    ybreaks: function (x, p) { return [1e-12, 1e-6, 1e-3, 0.05, 0.3, 0.7, 0.95].map(function (q) { return Math.pow(-Math.log(q), -1 / p.al); }).concat([x]); },
+    mom: function (p) {
+      var a = p.al, m = p.m, mx = Math.exp(lgamma(1 - 1 / a)), m2 = Math.exp(lgamma(1 - 2 / a));
+      var exy = Math.exp(2 * lgamma(1 - 1 / (m * a)) + lgamma(1 - 2 / a) - lgamma(1 - 2 / (m * a)));
+      return { mx: mx, my: mx, vx: m2 - mx * mx, vy: m2 - mx * mx, cov: exy - mx * mx };
+    },
+    tau: function (p) { return 1 - 1 / p.m; },
+    sample: function (p, R) { var q = A.byId('gumbel-copula').sample({ t: p.m }, R); return [Math.pow(-Math.log(q[0]), -1 / p.al), Math.pow(-Math.log(q[1]), -1 / p.al)]; },
+    sampler: 'A Gumbel\u2013Hougaard copula pair \\((U, V)\\) with \\(\\theta = m\\); then \\(X = (-\\ln U)^{-1/\\alpha}\\), \\(Y = (-\\ln V)^{-1/\\alpha}\\).',
+    tex: 'F(x,y)=\\exp\\left\\{-\\left(x^{-\\alpha m}+y^{-\\alpha m}\\right)^{1/m}\\right\\},\\quad x,y>0',
+    support: '\\(x > 0,\\ y > 0\\)',
+    about: 'Limits of maxima with heavy (Pareto-like) tails, such as the largest flood or the largest insurance claim of the year at two places.',
+    facts: ['Each marginal is Fr\u00e9chet: \\(F(x) = e^{-x^{-\\alpha}}\\), \\(E(X) = \\Gamma(1 - 1/\\alpha)\\).', '\\(\\alpha\\ln X\\) and \\(\\alpha\\ln Y\\) have the bivariate extreme-value logistic law with Gumbel marginals.',
+      '\\(E(XY) = \\frac{\\Gamma(1 - 1/(m\\alpha))^2\\,\\Gamma(1 - 2/\\alpha)}{\\Gamma(1 - 2/(m\\alpha))}\\), from a positive stable mixture.', 'Kendall\u2019s \\(\\tau = 1 - 1/m\\), whatever \\(\\alpha\\).'],
+    notice: ['Lower \\(\\alpha\\) towards 3: the marginals stretch to the right and the summary\u2019s variances grow quickly.'],
+    history: 'M. Fr\u00e9chet (1927) found the heavy-tailed limit law; the logistic dependence is Gumbel\u2019s (1960).',
+    learn: ['joint', 'extreme', 'copula'] });
+
+  add({ id: 'bev-neg-logistic', group: 'extreme', name: 'Bivariate extreme-value (negative logistic model)', kind: 'c',
+    params: [P('t', 'θ (dependence)', 0.2, 5, 0.05, 1.5)],
+    range: function () { return { x: [-2.5, 7], y: [-2.5, 7] }; },
+    ybreaks: function (x, p) { var w = 1 / p.t, out = []; [0.1, 0.3, 1, 3].forEach(function (k) { out.push(x - k * w, x + k * w); }); return out; },   // strong dependence: a ridge along x = y
+    pdf: function (x, y, p) {
+      // F = e^{-V}, V = a + b - W, a = e^{-x}, b = e^{-y}, W = (e^{θx} + e^{θy})^{-1/θ}; f = F (V_x V_y - V_xy)
+      var a = Math.exp(-x), b = Math.exp(-y), W = Math.exp(-lse(p.t * x, p.t * y) / p.t), rx = logisF(p.t * (x - y)), ry = 1 - rx;
+      var V = a + b - W;
+      if (!isFinite(V) || V > 745) return 0;
+      return Math.exp(-V) * ((a - rx * W) * (b - ry * W) + (1 + p.t) * rx * ry * W);
+    },
+    mom: function (p) {
+      var v = PI * PI / 6, c = -integrate1(function (t) { return Math.log(galA(t, p)) / (t * (1 - t)); }, 0, 1, [1e-4, 0.01, 0.1, 0.5, 0.9, 0.99, 0.9999], 8);
+      return { mx: EULER, my: EULER, vx: v, vy: v, cov: c };
+    },
+    sample: function (p, R) { var q = A.byId('galambos').sample(p, R); return [-Math.log(-Math.log(q[0])), -Math.log(-Math.log(q[1]))]; },
+    sampler: 'A Galambos copula pair \\((U, V)\\); then \\(X = -\\ln(-\\ln U)\\), \\(Y = -\\ln(-\\ln V)\\).',
+    tex: 'F(x,y)=\\exp\\left\\{-e^{-x}-e^{-y}+\\left(e^{\\theta x}+e^{\\theta y}\\right)^{-1/\\theta}\\right\\}',
+    support: 'the whole plane',
+    about: 'The second classical model for pairs of maxima with Gumbel marginals; its copula is the Galambos copula.',
+    facts: ['Each marginal is the Gumbel law: mean \\(\\gamma \\approx 0.5772\\), variance \\(\\pi^2/6\\).',
+      '\\(\\text{Cov}(X, Y) = -\\int_0^1 \\frac{\\ln A(t)}{t(1-t)}\\,dt\\), with the Pickands function \\(A(t) = 1 - \\left[(1-t)^{-\\theta} + t^{-\\theta}\\right]^{-1/\\theta}\\) (a formula of Tiago de Oliveira).',
+      'Upper tail dependence \\(2^{-1/\\theta}\\).'],
+    notice: ['Compare with the logistic model at the same correlation: the two surfaces are hard to tell apart.'],
+    history: 'J. Galambos (1975), Order statistics of samples from multivariate distributions.',
+    learn: ['joint', 'extreme', 'copula'] });
+
+  /* ---------------- Sampling distributions (new group) ---------------- */
+  function samp(o) { o.group = 'sampling'; o.kind = 'c'; add(o); }
+  samp({ id: 'uniform-order', name: 'Two order statistics of a uniform sample', params: [P('n', 'n (sample size)', 2, 30, 1, 5, 'int'), P('i', 'i (rank of X)', 1, 29, 1, 2, 'int'), P('j', 'j (rank of Y)', 2, 30, 1, 4, 'int')],
+    check: function (p) { return (p.i < 1 || p.i >= p.j || p.j > p.n) ? 'The ranks must satisfy 1 ≤ i < j ≤ n.' : null; },
+    range: function () { return { x: [0, 1], y: [0, 1] }; },
+    pdf: function (x, y, p) {
+      if (x <= 0 || y >= 1 || y <= x) return 0;
+      var n = p.n, i = p.i, j = p.j;
+      return Math.exp(lfact(n) - lfact(i - 1) - lfact(j - i - 1) - lfact(n - j) + (i - 1) * Math.log(x) + (j - i - 1) * Math.log(y - x) + (n - j) * Math.log(1 - y));
+    },
+    ybreaks: function (x) { return [x]; },
+    mom: function (p) {
+      var n1 = p.n + 1, d = n1 * n1 * (p.n + 2);
+      return { mx: p.i / n1, my: p.j / n1, vx: p.i * (n1 - p.i) / d, vy: p.j * (n1 - p.j) / d, cov: p.i * (n1 - p.j) / d };
+    },
+    regYX: function (x, p) { return x + (1 - x) * (p.j - p.i) / (p.n - p.i + 1); }, regXY: function (y, p) { return y * p.i / p.j; },
+    sample: function (p, R) { var u = []; for (var k = 0; k < p.n; k++) u.push(R.u()); u.sort(function (a, b) { return a - b; }); return [u[p.i - 1], u[p.j - 1]]; },
+    sampler: 'Draw \\(n\\) uniform numbers, sort them, and keep the \\(i\\)-th and \\(j\\)-th smallest.',
+    tex: 'f(x,y)=\\frac{n!}{(i-1)!\\,(j-i-1)!\\,(n-j)!}\\,x^{i-1}(y-x)^{j-i-1}(1-y)^{n-j},\\quad 0<x<y<1',
+    support: '\\(0 < x < y < 1\\)',
+    about: 'The \\(i\\)-th and \\(j\\)-th smallest of \\(n\\) values drawn uniformly from (0, 1). The factor \\(x^{i-1}\\) counts the values below \\(x\\), and so on.',
+    facts: ['\\(E(U_{(i)}) = \\frac{i}{n+1}\\); \\(\\text{Cov}(U_{(i)}, U_{(j)}) = \\frac{i(n+1-j)}{(n+1)^2(n+2)}\\), always positive.', 'Each order statistic has a beta law: \\(U_{(i)} \\sim \\text{Beta}(i, n + 1 - i)\\).',
+      'Given \\(U_{(j)} = y\\), the smaller values are an ordered uniform sample on (0, y), so \\(E(U_{(i)} \\mid y) = \\frac{iy}{j}\\).'],
+    notice: ['Take \\(i = 1\\), \\(j = n\\): the sample minimum and maximum, pushed into the corners (0, 1).'],
+    history: 'The joint density of two order statistics is a standard result; see David and Nagaraja, Order Statistics (2003).',
+    learn: ['joint', 'order', 'betad'] });
+
+  function harm(n, pw) { var s = 0; for (var k = 1; k <= n; k++) s += 1 / Math.pow(k, pw); return s; }
+  samp({ id: 'exp-minmax', name: 'Minimum and maximum of an exponential sample', params: [P('n', 'n (sample size)', 2, 20, 1, 4, 'int'), P('l', 'λ (rate)', 0.2, 5, 0.1, 1)],
+    // the minimum has mean 1/(nλ); its range is kept inside that of the maximum so that the window can see its tail
+    range: function (p) { return { x: [0, 7 / (p.n * p.l)], y: [0, (harm(p.n, 1) + 4 * Math.sqrt(harm(p.n, 2))) / p.l] }; },
+    pdf: function (x, y, p) {
+      if (x <= 0 || y <= x) return 0;
+      var l = p.l, n = p.n, d = Math.exp(-l * x) - Math.exp(-l * y);
+      return n * (n - 1) * l * l * Math.exp(-l * x - l * y) * (n === 2 ? 1 : Math.pow(d, n - 2));
+    },
+    xbreaks: function (p) { return [0.5, 1, 2, 4, 8, 16].map(function (k) { return k / (p.n * p.l); }); },
+    ybreaks: function (x, p) { return [0, 0.5, 1, 2, 4, 8, 16, 32].map(function (k) { return x + k / p.l; }); },
+    mom: function (p) {
+      var l2 = p.l * p.l;
+      return { mx: 1 / (p.n * p.l), my: harm(p.n, 1) / p.l, vx: 1 / (p.n * p.n * l2), vy: harm(p.n, 2) / l2, cov: 1 / (p.n * p.n * l2) };
+    },
+    regYX: function (x, p) { return x + harm(p.n - 1, 1) / p.l; },
+    sample: function (p, R) { var lo = Infinity, hi = 0; for (var k = 0; k < p.n; k++) { var e = R.exp() / p.l; if (e < lo) lo = e; if (e > hi) hi = e; } return [lo, hi]; },
+    sampler: 'Draw \\(n\\) exponential values and keep the smallest and the largest.',
+    tex: 'f(x,y)=n(n-1)\\lambda^2e^{-\\lambda x}e^{-\\lambda y}\\left(e^{-\\lambda x}-e^{-\\lambda y}\\right)^{n-2},\\quad 0<x<y',
+    support: '\\(0 < x < y\\)',
+    about: 'The first and last of \\(n\\) failures when \\(n\\) identical parts with exponential lifetimes are started together.',
+    facts: ['The minimum is exponential with rate \\(n\\lambda\\).', 'By the lack of memory, the maximum is the minimum plus an independent part, so \\(\\text{Cov} = V(\\text{min}) = \\frac{1}{n^2\\lambda^2}\\).',
+      '\\(E(\\text{max}) = \\frac{1}{\\lambda}\\left(1 + \\frac12 + \\dots + \\frac1n\\right)\\), and \\(E(\\text{max} \\mid \\text{min} = x) = x + \\frac{1}{\\lambda}\\left(1 + \\dots + \\frac{1}{n-1}\\right)\\).'],
+    notice: ['Raise \\(n\\): the minimum hugs 0 while the maximum drifts slowly out, like \\(\\ln n\\).'],
+    history: 'R\u00e9nyi (1953) used the exponential spacings to study order statistics.',
+    learn: ['joint', 'order', 'expo'] });
+
+  samp({ id: 'uniform-sum', name: 'A uniform value and its sum with a second uniform', params: [P('w', 'w (width of the second uniform)', 0.1, 3, 0.05, 1)],
+    range: function (p) { return { x: [0, 1], y: [0, 1 + p.w] }; },
+    pdf: function (x, y, p) { return (x <= 0 || x >= 1 || y <= x || y >= x + p.w) ? 0 : 1 / p.w; },
+    xbreaks: function (p) { return [p.w, 1 - p.w].filter(function (t) { return t > 0 && t < 1; }); },
+    ybreaks: function (x, p) { return [x, x + p.w]; },
+    mom: function (p) { return { mx: 0.5, my: 0.5 + p.w / 2, vx: 1 / 12, vy: (1 + p.w * p.w) / 12, cov: 1 / 12 }; },
+    regYX: function (x, p) { return x + p.w / 2; }, regXY: function (y, p) { return 0.5 * (Math.max(0, y - p.w) + Math.min(1, y)); },
+    sample: function (p, R) { var x = R.u(); return [x, x + p.w * R.u()]; },
+    sampler: '\\(X\\) uniform on (0, 1) and \\(V\\) uniform on (0, w), independent; \\(Y = X + V\\).',
+    tex: 'f(x,y)=\\frac1w,\\quad 0<x<1,\\ x<y<x+w',
+    support: 'the parallelogram \\(0 < x < 1,\\ x < y < x + w\\)',
+    about: 'A flat density on a slanted strip: the simplest example of finding a joint law by a change of variables.',
+    facts: ['\\(\\text{Cov}(X, Y) = V(X) = 1/12\\), so \\(\\text{Corr}(X, Y) = \\frac{1}{\\sqrt{1 + w^2}}\\).', 'The marginal of \\(Y\\) is a trapezium (a triangle when \\(w = 1\\)).',
+      'The Jacobian of \\((x, v) \\mapsto (x, x + v)\\) is 1, so the density stays flat.'],
+    notice: ['Make \\(w\\) small: the strip narrows towards the line \\(y = x\\) and the correlation tends to 1.'],
+    history: 'A textbook example of transforming two variables.',
+    learn: ['joint', 'transform', 'marginal'] });
+
+  samp({ id: 'stick-break', name: 'Breaking a stick twice (a point and a point below it)', params: [P('a', 'a (X has density a xᵃ⁻¹)', 0.5, 5, 0.05, 1)],
+    range: function () { return { x: [0, 1], y: [0, 1] }; },
+    pdf: function (x, y, p) { return (y <= 0 || x >= 1 || y >= x) ? 0 : p.a * Math.pow(x, p.a - 2); },
+    xbreaks: function () { return GEO; },
+    ybreaks: function (x) { return [x]; },
+    mom: function (p) {
+      var a = p.a, m = a / (a + 1), m2 = a / (a + 2);
+      return { mx: m, my: m / 2, vx: m2 - m * m, vy: m2 / 3 - m * m / 4, cov: m2 / 2 - m * m / 2 };
+    },
+    regYX: function (x) { return x / 2; },
+    regXY: function (y, p) { var a = p.a; return Math.abs(a - 1) < 1e-12 ? (1 - y) / -Math.log(y) : ((1 - Math.pow(y, a)) / a) / ((1 - Math.pow(y, a - 1)) / (a - 1)); },
+    sample: function (p, R) { var x = Math.pow(R.u(), 1 / p.a); return [x, x * R.u()]; },
+    sampler: '\\(X = U_1^{1/a}\\) (so \\(P(X \\le x) = x^a\\)), then \\(Y = XU_2\\).',
+    tex: 'f(x,y)=a\\,x^{a-2},\\quad 0<y<x<1',
+    support: '\\(0 < y < x < 1\\)',
+    about: 'Break a stick of length 1 at \\(X\\), then break the left piece at a uniform point \\(Y\\). With \\(a = 1\\) the first break is uniform too.',
+    facts: ['Given \\(X = x\\), \\(Y\\) is uniform on (0, x), so \\(E(Y \\mid x) = x/2\\).', 'With \\(a = 1\\): \\(\\text{Cov}(X, Y) = 1/24\\), and \\(Y\\) has the density \\(-\\ln y\\) on (0, 1).',
+      'The joint density \\(1/x\\) (for \\(a = 1\\)) grows without bound near the corner (0, 0), yet it integrates to 1.'],
+    notice: ['The regression of \\(X\\) on \\(Y\\) is a curve, while that of \\(Y\\) on \\(X\\) is a straight line.'],
+    history: 'A classical exercise on conditional densities; repeated breaking leads to the stick-breaking construction of the Dirichlet process (Sethuraman, 1994).',
+    learn: ['joint', 'conditional', 'marginal'] });
+
+  samp({ id: 'mean-variance', name: 'Sample mean and sample variance of a normal sample', params: [P('mu', 'μ (population mean)', -3, 3, 0.1, 0), P('sg', 'σ (population SD)', 0.3, 3, 0.05, 1), P('n', 'n (sample size)', 2, 40, 1, 8, 'int')],
+    range: function (p) { var s = p.sg / Math.sqrt(p.n), v = p.sg * p.sg; return { x: [p.mu - 4 * s, p.mu + 4 * s], y: [0, v * (1 + 5 * Math.sqrt(2 / (p.n - 1)))] }; },
+    pdf: function (x, y, p) {
+      if (y <= 0) return 0;
+      var s = p.sg / Math.sqrt(p.n), k = (p.n - 1) / 2, sc = p.sg * p.sg / (p.n - 1);   // S² = σ²W/(n−1), W ~ χ²(n−1) = Gamma(k, 2)
+      return S.normPdf((x - p.mu) / s) / s * Math.exp((k - 1) * Math.log(y / (2 * sc)) - y / (2 * sc) - lgamma(k)) / (2 * sc);
+    },
+    mom: function (p) { var v = p.sg * p.sg; return { mx: p.mu, my: v, vx: v / p.n, vy: 2 * v * v / (p.n - 1), cov: 0 }; },
+    regYX: function (x, p) { return p.sg * p.sg; }, regXY: function (y, p) { return p.mu; },
+    sample: function (p, R) {
+      var s = 0, q = 0, z = [];
+      for (var k = 0; k < p.n; k++) { var v = p.mu + p.sg * R.norm(); z.push(v); s += v; }
+      var m = s / p.n; for (k = 0; k < p.n; k++) q += (z[k] - m) * (z[k] - m);
+      return [m, q / (p.n - 1)];
+    },
+    sampler: 'Each point is a real sample: \\(n\\) normal values are drawn and their mean \\(\\bar x\\) and variance \\(s^2 = \\frac{1}{n-1}\\sum(x_i - \\bar x)^2\\) are recorded.',
+    tex: 'f(\\bar x,s^2)=\\frac{\\sqrt n}{\\sigma}\\phi\\!\\left(\\frac{\\sqrt n(\\bar x-\\mu)}{\\sigma}\\right)\\cdot\\frac{n-1}{\\sigma^2}\\,g_{n-1}\\!\\left(\\frac{(n-1)s^2}{\\sigma^2}\\right),\\quad g_{n-1}=\\chi^2_{n-1}\\text{ density}',
+    support: '\\(-\\infty < \\bar x < \\infty,\\ s^2 > 0\\) (horizontal axis \\(\\bar x\\), vertical axis \\(s^2\\))',
+    about: 'For a sample from a normal population, the sample mean and the sample variance are independent: the joint density is the product of a normal and a scaled chi-square.',
+    facts: ['\\(\\bar X \\sim N(\\mu, \\sigma^2/n)\\) and \\((n-1)S^2/\\sigma^2 \\sim \\chi^2_{n-1}\\), independently.', 'Independence of \\(\\bar X\\) and \\(S^2\\) holds only for normal samples (a theorem of Geary, 1936).',
+      '\\(V(S^2) = \\frac{2\\sigma^4}{n-1}\\).', 'This independence is what makes Student\u2019s \\(t = \\frac{\\sqrt n(\\bar X - \\mu)}{S}\\) have a \\(t\\) law.'],
+    notice: ['Simulate a sample: the cloud of (mean, variance) points shows no tilt at all.'],
+    history: 'R. A. Fisher (1925) gave the joint distribution; the independence was first noted by Helmert (1876).',
+    learn: ['joint', 'meanvar', 'chisq', 'indep'] });
+
+  function nmmProb(p) {        // the moments of the smallest and largest of n standard normal values
+    return remember('nmm' + p.n, function () {
+      var n = p.n, br = [-6, -4, -2, -1, 0, 1, 2, 4, 6];
+      var fmax = function (y) { return n * S.normPdf(y) * Math.pow(S.normCdf(y), n - 1); };
+      var m = integrate1(function (y) { return y * fmax(y); }, -12, 12, br, 8), m2 = integrate1(function (y) { return y * y * fmax(y); }, -12, 12, br, 8);
+      var exy = integrate1(function (y) {
+        var Fy = S.normCdf(y);
+        return y * n * S.normPdf(y) * integrate1(function (x) { return x * (n - 1) * S.normPdf(x) * (n === 2 ? 1 : Math.pow(Fy - S.normCdf(x), n - 2)); }, -12, y, br, 6);
+      }, -12, 12, br, 6);
+      return { m: m, v: m2 - m * m, cov: exy + m * m };
+    });
+  }
+  samp({ id: 'normal-minmax', name: 'Minimum and maximum of a normal sample', params: [P('n', 'n (sample size)', 2, 12, 1, 3, 'int')],
+    range: function () { return { x: [-4, 3], y: [-3, 4] }; },
+    pdf: function (x, y, p) {
+      if (y <= x) return 0;
+      var n = p.n;
+      return n * (n - 1) * S.normPdf(x) * S.normPdf(y) * (n === 2 ? 1 : Math.pow(S.normCdf(y) - S.normCdf(x), n - 2));
+    },
+    ybreaks: function (x) { return [x]; },
+    mom: function (p) { var q = nmmProb(p); return { mx: -q.m, my: q.m, vx: q.v, vy: q.v, cov: q.cov }; },
+    sample: function (p, R) { var lo = Infinity, hi = -Infinity; for (var k = 0; k < p.n; k++) { var z = R.norm(); if (z < lo) lo = z; if (z > hi) hi = z; } return [lo, hi]; },
+    sampler: 'Draw \\(n\\) standard normal values and keep the smallest and the largest.',
+    tex: 'f(x,y)=n(n-1)\\,\\phi(x)\\,\\phi(y)\\left[\\Phi(y)-\\Phi(x)\\right]^{n-2},\\quad x<y',
+    support: '\\(x < y\\)',
+    about: 'The smallest and largest of \\(n\\) standard normal values. Their difference is the sample range, which quality-control charts use to estimate \\(\\sigma\\).',
+    facts: ['For \\(n = 2\\): \\(E(\\text{max}) = 1/\\sqrt\\pi\\), \\(V(\\text{max}) = 1 - 1/\\pi\\) and \\(\\text{Cov}(\\text{min}, \\text{max}) = 1/\\pi\\).', 'By symmetry \\(E(\\text{min}) = -E(\\text{max})\\) and the two have the same variance.',
+      'For larger \\(n\\) the moments need integrals; the atlas works them out numerically.'],
+    notice: ['Raise \\(n\\): the probability moves away from the diagonal and the correlation of the extremes falls.'],
+    history: 'Tippett (1925) tabulated the normal range; its use in control charts is due to Shewhart.',
+    learn: ['joint', 'order'] });
+
+  /* ---------------- Circular laws (new group): two angles ---------------- */
+  /* If Y given X = x is von Mises with mean direction ψ and concentration κ, then on (−π, π]
+     E(Y | x) = 2 Σ (−1)^(k+1) (I_k(κ)/I_0(κ)) sin(kψ)/k and E(Y² | x) = π²/3 + 4 Σ (−1)^k (I_k(κ)/I_0(κ)) cos(kψ)/k². */
+  function vmMoments(psi, kap) {
+    var i0 = besselI(0, kap), m = 0, m2 = PI * PI / 3, sgn = 1;
+    for (var k = 1; k < 200; k++) {
+      var r = kap === 0 ? 0 : besselI(k, kap) / i0;
+      m += 2 * sgn * r * Math.sin(k * psi) / k; m2 -= 4 * sgn * r * Math.cos(k * psi) / (k * k);
+      sgn = -sgn;
+      if (r < 1e-17 && k > kap) break;
+    }
+    return [m, m2];
+  }
+  function wrapAngle(t) { t = (t + PI) % (2 * PI); if (t < 0) t += 2 * PI; return t - PI; }
+  function vonMises(mu, kap, R) {       // Best and Fisher (1979)
+    if (kap < 1e-6) return wrapAngle(2 * PI * R.u());
+    var tau = 1 + Math.sqrt(1 + 4 * kap * kap), rho = (tau - Math.sqrt(2 * tau)) / (2 * kap), r = (1 + rho * rho) / (2 * rho), f;
+    for (;;) {
+      var z = Math.cos(PI * R.u()), u2 = R.u();
+      f = (1 + r * z) / (r + z);
+      var c = kap * (r - f);
+      if (c * (2 - c) - u2 > 0 || Math.log(c / u2) + 1 - c >= 0) break;
+    }
+    return wrapAngle(mu + (R.u() < 0.5 ? -1 : 1) * Math.acos(Math.max(-1, Math.min(1, f))));
+  }
+  function circ(o) {
+    var lmarg = function (x, p) { return o.lx(x, p) + Math.log(besselI(0, o.kap(x, p))); };    // ln of the marginal of X, up to a constant
+    var key = function (p) { return o.id + JSON.stringify(p); };
+    var C = function (p) { return remember('c' + key(p), function () { return 2 * PI * integrate1(function (x) { return Math.exp(lmarg(x, p)); }, -PI, PI, [-PI / 2, 0, PI / 2], 16); }); };
+    o.group = 'circular'; o.kind = 'c';
+    o.range = function () { return { x: [-PI, PI], y: [-PI, PI] }; };
+    o.pdf = function (x, y, p) { return (Math.abs(x) > PI || Math.abs(y) > PI) ? 0 : Math.exp(o.lx(x, p) + o.ly(x, y, p)) / C(p); };
+    o.regYX = function (x, p) { return vmMoments(o.psi(x, p), o.kap(x, p))[0]; };
+    o.mom = function (p) {
+      return remember('m' + key(p), function () {
+        var c = C(p), I = function (g) { return 2 * PI * integrate1(function (x) { return g(x) * Math.exp(lmarg(x, p)); }, -PI, PI, [-PI / 2, 0, PI / 2], 16) / c; };
+        var vx = I(function (x) { return x * x; }), vy = I(function (x) { return vmMoments(o.psi(x, p), o.kap(x, p))[1]; });
+        return { mx: 0, my: 0, vx: vx, vy: vy, cov: I(function (x) { return x * vmMoments(o.psi(x, p), o.kap(x, p))[0]; }) };
+      });
+    };
+    o.sample = function (p, R) {
+      var pts = []; for (var i = 0; i <= 4000; i++) pts.push(-PI + 2 * PI * i / 4000);
+      var T = invTable(key(p), function (x) { return Math.exp(lmarg(x, p)); }, pts), x = fromTable(T, R.u());
+      return [x, vonMises(o.psi(x, p), o.kap(x, p), R)];
+    };
+    o.support = 'two angles, \\(-\\pi < x, y \\le \\pi\\) (a torus: the edges join up)';
+    add(o);
+  }
+  circ({ id: 'vm-sine', name: 'Bivariate von Mises (sine model)', params: [P('k1', 'κ₁ (concentration of X)', 0, 8, 0.1, 2), P('k2', 'κ₂ (concentration of Y)', 0, 8, 0.1, 1.5), P('lam', 'λ (dependence)', -6, 6, 0.1, 2)],
+    lx: function (x, p) { return p.k1 * Math.cos(x); },
+    ly: function (x, y, p) { return p.k2 * Math.cos(y) + p.lam * Math.sin(x) * Math.sin(y); },
+    kap: function (x, p) { var s = p.lam * Math.sin(x); return Math.sqrt(p.k2 * p.k2 + s * s); },
+    psi: function (x, p) { return Math.atan2(p.lam * Math.sin(x), p.k2); },
+    sampler: '\\(X\\) from its marginal \\(\\propto e^{\\kappa_1\\cos x}I_0\\!\\left(\\sqrt{\\kappa_2^2 + \\lambda^2\\sin^2x}\\right)\\) by inverting a table; then \\(Y \\mid x\\) is von Mises, drawn by the Best\u2013Fisher method.',
+    tex: 'f(x,y)=\\frac{1}{C}\\exp\\left\\{\\kappa_1\\cos x+\\kappa_2\\cos y+\\lambda\\sin x\\sin y\\right\\}',
+    about: 'Two angles that depend on each other, such as the two backbone angles of a protein or the wind direction at two times. Each conditional law is a von Mises law, the circular analogue of the normal.',
+    facts: ['Given \\(X = x\\), \\(Y\\) is von Mises with concentration \\(\\sqrt{\\kappa_2^2 + \\lambda^2\\sin^2x}\\) and mean direction \\(\\arctan\\frac{\\lambda\\sin x}{\\kappa_2}\\).',
+      'The constant is \\(C = 2\\pi\\int_{-\\pi}^{\\pi}e^{\\kappa_1\\cos x}I_0\\!\\left(\\sqrt{\\kappa_2^2 + \\lambda^2\\sin^2x}\\right)dx\\), with \\(I_0\\) the modified Bessel function.',
+      '\\(\\lambda = 0\\) is independence. For large concentrations the law is nearly bivariate normal near (0, 0).', 'The atlas measures the angles from \\(-\\pi\\) to \\(\\pi\\); the means are 0 by symmetry.'],
+    notice: ['Set \\(\\lambda^2 > \\kappa_1\\kappa_2\\): the single peak splits into two.'],
+    history: 'Singh, Hnizdo and Demchuk (2002), for the dihedral angles of proteins.',
+    learn: ['joint', 'vonmises', 'conditional'] });
+
+  circ({ id: 'vm-cosine', name: 'Bivariate von Mises (cosine model)', params: [P('k1', 'κ₁ (concentration of X)', 0, 8, 0.1, 2), P('k2', 'κ₂ (concentration of Y)', 0, 8, 0.1, 2), P('k3', 'κ₃ (dependence; negative pulls Y towards X)', -4, 4, 0.1, -1)],
+    lx: function (x, p) { return p.k1 * Math.cos(x); },
+    ly: function (x, y, p) { return p.k2 * Math.cos(y) - p.k3 * Math.cos(x - y); },
+    kap: function (x, p) { return Math.sqrt(Math.max(0, p.k2 * p.k2 + p.k3 * p.k3 - 2 * p.k2 * p.k3 * Math.cos(x))); },
+    psi: function (x, p) { return -Math.atan2(p.k3 * Math.sin(x), p.k2 - p.k3 * Math.cos(x)); },
+    sampler: '\\(X\\) from its marginal \\(\\propto e^{\\kappa_1\\cos x}I_0\\!\\left(\\sqrt{\\kappa_2^2 + \\kappa_3^2 - 2\\kappa_2\\kappa_3\\cos x}\\right)\\) by inverting a table; then \\(Y \\mid x\\) is von Mises (Best\u2013Fisher).',
+    tex: 'f(x,y)=\\frac{1}{C}\\exp\\left\\{\\kappa_1\\cos x+\\kappa_2\\cos y-\\kappa_3\\cos(x-y)\\right\\}',
+    about: 'Another bivariate von Mises law, with the dependence through the difference of the angles. Each conditional law is again von Mises.',
+    facts: ['Given \\(X = x\\), \\(Y\\) is von Mises with concentration \\(\\sqrt{\\kappa_2^2 + \\kappa_3^2 - 2\\kappa_2\\kappa_3\\cos x}\\).', '\\(\\kappa_3 = 0\\) is independence; \\(\\kappa_3 < 0\\) makes the two angles tend to agree.',
+      'With \\(\\kappa_1 = \\kappa_2 = 0\\) only the difference \\(X - Y\\) matters.'],
+    notice: ['Make \\(\\kappa_3\\) large and negative: the probability gathers along the line \\(y = x\\), which wraps round at the edges.'],
+    history: 'Mardia, Taylor and Subramaniam (2007).',
+    learn: ['joint', 'vonmises', 'conditional'] });
+
+  /* ---------------- More discrete laws (phase 3) ---------------- */
+  function lch(n, k) { return lfact(n) - lfact(k) - lfact(n - k); }
+  disc({ id: 'dice-sum', name: 'First die and the total of two dice', params: [P('k', 'k (faces on each die)', 2, 12, 1, 6, 'int')],
+    range: function (p) { return { x: [1, p.k], y: [2, 2 * p.k] }; },
+    pmf: function (i, j, p) { return (i >= 1 && i <= p.k && j - i >= 1 && j - i <= p.k) ? 1 / (p.k * p.k) : 0; },
+    mom: function (p) { var v = (p.k * p.k - 1) / 12; return { mx: (p.k + 1) / 2, my: p.k + 1, vx: v, vy: 2 * v, cov: v }; },
+    regYX: function (x, p) { return x + (p.k + 1) / 2; }, regXY: function (y, p) { return y / 2; },
+    sample: function (p, R) { var a = 1 + Math.floor(p.k * R.u()), b = 1 + Math.floor(p.k * R.u()); return [a, a + b]; },
+    sampler: 'Two fair dice are rolled; \\(X\\) is the first, \\(Y\\) the total.',
+    tex: 'P(X=i,\\,Y=j)=\\frac{1}{k^2},\\quad 1\\le i\\le k,\\ 1\\le j-i\\le k',
+    support: '\\(1 \\le x \\le k\\), \\(x + 1 \\le y \\le x + k\\)',
+    about: 'A first example of dependence: the total of two dice depends on the first die, through its own value.',
+    facts: ['\\(\\text{Cov}(X, Y) = V(X) = \\frac{k^2 - 1}{12}\\), so \\(\\text{Corr}(X, Y) = 1/\\sqrt2\\) for every \\(k\\).', 'The marginal of \\(Y\\) is triangular: for ordinary dice, 7 is the most likely total.',
+      '\\(E(X \\mid Y = y) = y/2\\): given the total, either die is equally likely to be the larger.'],
+    notice: ['The bars stand on a slanted band of equal heights.'],
+    history: 'Totals of dice were among the first problems of probability (Cardano, Galileo).',
+    learn: ['jointd', 'duniform', 'conditional'] });
+
+  disc({ id: 'dice-minmax', name: 'Smaller and larger of two dice', params: [P('k', 'k (faces on each die)', 2, 12, 1, 6, 'int')],
+    range: function (p) { return { x: [1, p.k], y: [1, p.k] }; },
+    pmf: function (i, j, p) { return (i < 1 || j > p.k || j < i) ? 0 : (i === j ? 1 : 2) / (p.k * p.k); },
+    mom: function (p) {
+      var k = p.k, a = (k + 1) * (2 * k + 1) / (6 * k), b = (k + 1) * (4 * k - 1) / (6 * k);
+      var a2 = (k + 1) * (k * k + k + 1) / (6 * k), b2 = (k + 1) * (3 * k * k + k - 1) / (6 * k);
+      return { mx: a, my: b, vx: a2 - a * a, vy: b2 - b * b, cov: Math.pow((k + 1) / 2, 2) - a * b };
+    },
+    regYX: function (i, p) { return (p.k * (p.k + 1) - i * i) / (2 * p.k - 2 * i + 1); },
+    sample: function (p, R) { var a = 1 + Math.floor(p.k * R.u()), b = 1 + Math.floor(p.k * R.u()); return [Math.min(a, b), Math.max(a, b)]; },
+    sampler: 'Two fair dice are rolled; \\(X\\) is the smaller value and \\(Y\\) the larger.',
+    tex: 'P(X=i,\\,Y=j)=\\begin{cases}1/k^2, & i=j\\\\ 2/k^2, & i<j\\end{cases}',
+    support: '\\(1 \\le x \\le y \\le k\\)',
+    about: 'The order statistics of two dice: the off-diagonal cells count twice, because the larger value can come from either die.',
+    facts: ['\\(E(\\min) = \\frac{(k+1)(2k+1)}{6k}\\), \\(E(\\max) = \\frac{(k+1)(4k-1)}{6k}\\).', '\\(\\min \\times \\max = D_1D_2\\), so \\(E(\\min\\cdot\\max) = \\left(\\frac{k+1}{2}\\right)^2\\).',
+      '\\(P(\\max \\le j) = (j/k)^2\\): the maximum favours large values.'],
+    notice: ['The diagonal bars are half as tall as the others.'],
+    history: 'A classical exercise; the continuous analogue is the uniform order statistics in the sampling group.',
+    learn: ['jointd', 'order', 'duniform'] });
+
+  disc({ id: 'neyman-pair', name: 'Poisson count and its Poisson offspring (Neyman type A pair)', params: [P('l', 'λ (mean number of clusters)', 0.2, 10, 0.1, 3), P('f', 'φ (mean offspring per cluster)', 0.1, 5, 0.1, 1.5)],
+    range: function (p) { var vy = p.f * p.l * (1 + p.f), my = p.f * p.l; return { x: [0, Math.ceil(p.l + 4.5 * Math.sqrt(p.l) + 2)], y: [0, Math.ceil(my + 4.5 * Math.sqrt(vy) + 2)] }; },
+    pmf: function (i, j, p) {
+      if (i < 0 || j < 0) return 0;
+      var m = p.f * i;
+      if (m === 0) return j === 0 ? Math.exp(-p.l) : 0;
+      return Math.exp(-p.l + i * Math.log(p.l) - lfact(i) - m + j * Math.log(m) - lfact(j));
+    },
+    mom: function (p) { var m = p.f * p.l; return { mx: p.l, my: m, vx: p.l, vy: m * (1 + p.f), cov: m }; },
+    regYX: function (x, p) { return p.f * x; },
+    sample: function (p, R) { var x = R.poisson(p.l); return [x, x > 0 ? R.poisson(p.f * x) : 0]; },
+    sampler: '\\(X \\sim \\text{Poisson}(\\lambda)\\); given \\(X = x\\), \\(Y \\sim \\text{Poisson}(\\varphi x)\\).',
+    tex: 'P(X=i,\\,Y=j)=e^{-\\lambda}\\frac{\\lambda^i}{i!}\\cdot e^{-\\varphi i}\\frac{(\\varphi i)^j}{j!}',
+    support: 'whole numbers \\(x, y \\ge 0\\)',
+    about: 'Clusters (say, egg masses) arrive as a Poisson count \\(X\\); each cluster produces a Poisson number of individuals, \\(Y\\) in all.',
+    facts: ['\\(Y\\) has the Neyman type A law: \\(V(Y) = \\varphi\\lambda(1 + \\varphi)\\) exceeds its mean (over-dispersion).', '\\(\\text{Cov}(X, Y) = \\varphi\\lambda\\); \\(E(Y \\mid x) = \\varphi x\\).',
+      'When \\(X = 0\\), \\(Y = 0\\) for certain, which piles extra probability on (0, 0).'],
+    notice: ['Make \\(\\lambda\\) small: \\(Y\\) has far more zeros than a Poisson law with its mean.'],
+    history: 'J. Neyman (1939), for the counts of larvae on plots in field trials.',
+    learn: ['jointd', 'poisson', 'compound'] });
+
+  disc({ id: 'success-times', name: 'Trials to the first and to the second success', params: [P('p', 'p (chance of success)', 0.05, 0.95, 0.01, 0.3)],
+    range: function (p) { var q = 1 - p.p; return { x: [1, Math.ceil((1 + 4.5 * Math.sqrt(q)) / p.p + 1)], y: [2, Math.ceil((2 + 4.5 * Math.sqrt(2 * q)) / p.p + 2)] }; },
+    pmf: function (i, j, p) { return (i < 1 || j <= i) ? 0 : p.p * p.p * Math.pow(1 - p.p, j - 2); },
+    mom: function (p) { var q = 1 - p.p, v = q / (p.p * p.p); return { mx: 1 / p.p, my: 2 / p.p, vx: v, vy: 2 * v, cov: v }; },
+    regYX: function (x, p) { return x + 1 / p.p; }, regXY: function (y) { return y / 2; },
+    sample: function (p, R) { var g = function () { return 1 + Math.floor(Math.log(R.u()) / Math.log(1 - p.p)); }; var a = g(); return [a, a + g()]; },
+    sampler: 'Two independent geometric waiting times \\(G_1, G_2\\) (on 1, 2, \u2026); \\(X = G_1\\), \\(Y = G_1 + G_2\\).',
+    tex: 'P(X=i,\\,Y=j)=p^2q^{\\,j-2},\\quad 1\\le i<j,\\quad q=1-p',
+    support: 'whole numbers \\(1 \\le x < y\\)',
+    about: 'Repeated trials with success chance \\(p\\): \\(X\\) is the trial of the first success and \\(Y\\) the trial of the second.',
+    facts: ['The probability does not depend on \\(i\\): given \\(Y = j\\), the first success is equally likely on any of the trials \\(1, \\dots, j - 1\\).',
+      '\\(Y\\) is negative binomial (two successes); \\(Y - X\\) is geometric and independent of \\(X\\).', '\\(\\text{Corr}(X, Y) = 1/\\sqrt2\\).'],
+    notice: ['Each column of bars is flat up to the diagonal: that is the uniform conditional law of \\(X\\) given \\(Y\\).'],
+    history: 'Waiting-time problems of this kind go back to Montmort and de Moivre.',
+    learn: ['jointd', 'geometric', 'negbin'] });
+
+  disc({ id: 'zt-poisson2', name: 'Zero-truncated bivariate Poisson', params: BP3(),
+    range: function (p) { return bpRange(p); },
+    pmf: function (i, j, p) { return (i < 0 || j < 0 || (i === 0 && j === 0)) ? 0 : bpois(i, j, p.l1, p.l2, p.l12) / (1 - Math.exp(-(p.l1 + p.l2 + p.l12))); },
+    mom: function (p) {
+      var a = p.l1 + p.l12, b = p.l2 + p.l12, k = 1 / (1 - Math.exp(-(p.l1 + p.l2 + p.l12))), mx = a * k, my = b * k;
+      return { mx: mx, my: my, vx: (a + a * a) * k - mx * mx, vy: (b + b * b) * k - my * my, cov: (p.l12 + a * b) * k - mx * my };
+    },
+    sample: function (p, R) { for (;;) { var c = R.poisson(p.l12), x = R.poisson(p.l1) + c, y = R.poisson(p.l2) + c; if (x || y) return [x, y]; } },
+    sampler: 'Bivariate Poisson pairs \\((A + C, B + C)\\) are drawn until one is not (0, 0).',
+    tex: 'P(X=i,\\,Y=j)=\\frac{p_{\\text{BP}}(i,j)}{1-e^{-(\\lambda_1+\\lambda_2+\\lambda_{12})}},\\quad (i,j)\\ne(0,0)',
+    support: 'whole numbers \\(x, y \\ge 0\\), except (0, 0)',
+    about: 'A bivariate Poisson law (Holgate) observed only when at least one event happened, as when only households with some illness are surveyed.',
+    facts: ['\\(p_{\\text{BP}}\\) is the bivariate Poisson probability; the factor rescales it to sum to 1 without (0, 0).', 'Every raw moment is the Poisson one divided by \\(1 - e^{-\\lambda}\\), \\(\\lambda = \\lambda_1 + \\lambda_2 + \\lambda_{12}\\).',
+      'Truncation can make the counts negatively correlated even when \\(\\lambda_{12} = 0\\).'],
+    notice: ['Set \\(\\lambda_{12} = 0\\) with small \\(\\lambda\\)s: the covariance in the summary is negative.'],
+    history: 'Truncated bivariate Poisson laws were studied by Hamdan (1972) and Patil, Patel and Kornes (1977).',
+    learn: ['jointd', 'poisson', 'truncated'] });
+
+  disc({ id: 'partial-successes', name: 'Successes in the first m trials and in all n trials', params: [P('n', 'n (all trials)', 2, 30, 1, 12, 'int'), P('m', 'm (first trials)', 1, 29, 1, 5, 'int'), P('p', 'p (chance of success)', 0.05, 0.95, 0.01, 0.4)],
+    check: function (p) { return p.m >= p.n ? 'm must be smaller than n.' : null; },
+    range: function (p) { return { x: [0, p.m], y: [0, p.n] }; },
+    pmf: function (i, j, p) {
+      var r = p.n - p.m, k = j - i;
+      if (i < 0 || i > p.m || k < 0 || k > r) return 0;
+      return Math.exp(lch(p.m, i) + lch(r, k) + j * Math.log(p.p) + (p.n - j) * Math.log1p(-p.p));
+    },
+    mom: function (p) { var q = 1 - p.p; return { mx: p.m * p.p, my: p.n * p.p, vx: p.m * p.p * q, vy: p.n * p.p * q, cov: p.m * p.p * q }; },
+    regYX: function (x, p) { return x + (p.n - p.m) * p.p; }, regXY: function (y, p) { return y * p.m / p.n; },
+    sample: function (p, R) { var x = R.binom(p.m, p.p); return [x, x + R.binom(p.n - p.m, p.p)]; },
+    sampler: '\\(X \\sim \\text{Bin}(m, p)\\) and an independent \\(\\text{Bin}(n - m, p)\\) count; \\(Y\\) is their total.',
+    tex: 'P(X=i,\\,Y=j)=\\binom{m}{i}\\binom{n-m}{j-i}p^{\\,j}q^{\\,n-j}',
+    support: 'whole numbers \\(0 \\le x \\le m\\), \\(x \\le y \\le x + n - m\\)',
+    about: 'A running count of successes, looked at twice: after \\(m\\) trials and after all \\(n\\).',
+    facts: ['\\(\\text{Cov}(X, Y) = V(X) = mpq\\); \\(\\text{Corr}(X, Y) = \\sqrt{m/n}\\).', 'Given \\(Y = j\\), \\(X\\) is hypergeometric: \\(E(X \\mid j) = jm/n\\), whatever \\(p\\).',
+      'The same structure gives the bivariate normal limit of a random walk at two times.'],
+    notice: ['Change \\(p\\) and watch \\(E(X \\mid Y)\\): it does not move.'],
+    history: 'A standard example in the theory of sums of independent variables.',
+    learn: ['jointd', 'binomial', 'hyper'] });
+
+  disc({ id: 'nb-thinning', name: 'Negative binomial with binomial thinning', params: [P('r', 'r (shape)', 0.5, 10, 0.1, 3), P('p', 'p (negative binomial p)', 0.1, 0.9, 0.01, 0.4), P('q', 'q (chance each event is kept)', 0.05, 0.95, 0.01, 0.5)],
+    range: function (p) { var m = p.r * (1 - p.p) / p.p, v = m / p.p; return { x: [0, Math.ceil(m + 4.5 * Math.sqrt(v) + 2)], y: [0, Math.ceil(p.q * m + 4.5 * Math.sqrt(p.q * v) + 2)] }; },
+    pmf: function (i, j, p) {
+      if (i < 0 || j < 0 || j > i) return 0;
+      return Math.exp(lgamma(p.r + i) - lgamma(p.r) - lfact(i) + p.r * Math.log(p.p) + i * Math.log1p(-p.p) + lch(i, j) + j * Math.log(p.q) + (i - j) * Math.log1p(-p.q));
+    },
+    mom: function (p) {
+      var m = p.r * (1 - p.p) / p.p, v = m / p.p;
+      return { mx: m, my: p.q * m, vx: v, vy: p.q * p.q * v + p.q * (1 - p.q) * m, cov: p.q * v };
+    },
+    regYX: function (x, p) { return p.q * x; },
+    sample: function (p, R) { var x = R.poisson(R.gamma(p.r) * (1 - p.p) / p.p); return [x, R.binom(x, p.q)]; },
+    sampler: '\\(X\\) negative binomial (a Poisson count with a gamma mean); \\(Y \\sim \\text{Bin}(X, q)\\).',
+    tex: 'P(X=i,\\,Y=j)=\\frac{\\Gamma(r+i)}{\\Gamma(r)\\,i!}p^r(1-p)^i\\binom{i}{j}q^j(1-q)^{i-j},\\quad 0\\le j\\le i',
+    support: 'whole numbers \\(0 \\le y \\le x\\)',
+    about: 'Over-dispersed counts (say, insurance claims) of which each is reported or kept with chance \\(q\\).',
+    facts: ['\\(Y\\) is again negative binomial, with the same \\(r\\) and \\(p\' = \\frac{p}{p + q(1-p)}\\).', '\\(\\text{Cov}(X, Y) = qV(X)\\); \\(E(Y \\mid x) = qx\\).',
+      'The Poisson case of thinning is in the atlas too; there \\(Y\\) and \\(X - Y\\) are independent, here they are not.'],
+    notice: ['Lower \\(r\\): the counts become more spread out, and the cloud of bars stretches along \\(y = qx\\).'],
+    history: 'Thinning of point processes goes back to R\u00e9nyi (1956).',
+    learn: ['jointd', 'negbin', 'binomial'] });
+
+  disc({ id: 'beta-binomial2', name: 'Bivariate beta-binomial (two counts sharing a beta chance)', params: [P('n1', 'n₁ (trials for X)', 1, 30, 1, 8, 'int'), P('n2', 'n₂ (trials for Y)', 1, 30, 1, 10, 'int'), P('a', 'a (beta)', 0.2, 10, 0.1, 2), P('b', 'b (beta)', 0.2, 10, 0.1, 3)],
+    range: function (p) { return { x: [0, p.n1], y: [0, p.n2] }; },
+    pmf: function (i, j, p) {
+      if (i < 0 || j < 0 || i > p.n1 || j > p.n2) return 0;
+      var lb = function (x, y) { return lgamma(x) + lgamma(y) - lgamma(x + y); };
+      return Math.exp(lch(p.n1, i) + lch(p.n2, j) + lb(p.a + i + j, p.b + p.n1 + p.n2 - i - j) - lb(p.a, p.b));
+    },
+    mom: function (p) {
+      var s = p.a + p.b, m = p.a / s, v = p.a * p.b / (s * s * (s + 1));
+      return { mx: p.n1 * m, my: p.n2 * m, vx: p.n1 * m * (1 - m) + p.n1 * (p.n1 - 1) * v, vy: p.n2 * m * (1 - m) + p.n2 * (p.n2 - 1) * v, cov: p.n1 * p.n2 * v };
+    },
+    regYX: function (x, p) { return p.n2 * (p.a + x) / (p.a + p.b + p.n1); }, regXY: function (y, p) { return p.n1 * (p.a + y) / (p.a + p.b + p.n2); },
+    sample: function (p, R) { var g = R.gamma(p.a), P0 = g / (g + R.gamma(p.b)); return [R.binom(p.n1, P0), R.binom(p.n2, P0)]; },
+    sampler: 'A chance \\(P \\sim \\text{Beta}(a, b)\\) (as a ratio of gammas); then \\(X \\sim \\text{Bin}(n_1, P)\\) and \\(Y \\sim \\text{Bin}(n_2, P)\\) independently given \\(P\\).',
+    tex: 'P(X=i,\\,Y=j)=\\binom{n_1}{i}\\binom{n_2}{j}\\frac{B(a+i+j,\\ b+n_1+n_2-i-j)}{B(a,b)}',
+    support: 'whole numbers \\(0 \\le x \\le n_1\\), \\(0 \\le y \\le n_2\\)',
+    about: 'Two sets of trials with the same unknown success chance, which itself varies from case to case (from batch to batch, or patient to patient).',
+    facts: ['Each count is beta-binomial; \\(\\text{Cov}(X, Y) = n_1n_2V(P)\\), always positive.', '\\(E(Y \\mid x) = n_2\\frac{a + x}{a + b + n_1}\\): the Bayes estimate of the chance, times \\(n_2\\).',
+      'It is the predictive law of future successes in Bayesian inference for a binomial chance.'],
+    notice: ['Make \\(a\\) and \\(b\\) large with \\(a/(a+b)\\) fixed: the shared chance varies less and \\(X, Y\\) become nearly independent binomials.'],
+    history: 'Skellam (1948) introduced the beta-binomial law.',
+    learn: ['jointd', 'binomial', 'bayes', 'compound'] });
+
+  /* ---------------- More trivariate laws (phase 3) ---------------- */
+  function cube01() { return { x: [0, 1], y: [0, 1], z: [0, 1] }; }
+  function in01(u, v, w) { return u > 0 && v > 0 && w > 0 && u < 1 && v < 1 && w < 1; }
+  function eqCov(m, d, c) { return { m: [m, m, m], S: [[d, c, c], [c, d, c], [c, c, d]] }; }
+  tri({ id: 'tri-gumbel', name: 'Gumbel–Hougaard copula (trivariate)', kind: 'c3', bounded3: true, params: [P('t', 'θ', 1, 4, 0.1, 1.5)],
+    range: cube01,
+    pdf3: function (u, v, w, p) {
+      if (!in01(u, v, w)) return 0;
+      var t = p.t, a = 1 / t, x = [-Math.log(u), -Math.log(v), -Math.log(w)];
+      var s = Math.pow(x[0], t) + Math.pow(x[1], t) + Math.pow(x[2], t), ls = Math.log(s);
+      var g = a * a * a * Math.exp((3 * a - 3) * ls) - 3 * a * a * (a - 1) * Math.exp((2 * a - 3) * ls) + a * (a - 1) * (a - 2) * Math.exp((a - 3) * ls);
+      var jac = t * t * t * Math.pow(x[0] * x[1] * x[2], t - 1) / (u * v * w);
+      return Math.exp(-Math.pow(s, a)) * g * jac;
+    },
+    mom3: function (p) { var c = A.moments(A.byId('gumbel-copula'), { t: p.t }).cov; return eqCov(0.5, 1 / 12, c); },
+    sample: function (p, R) {
+      var V = stable(1 / p.t, R), f = function () { return Math.exp(-Math.pow(R.exp() / V, 1 / p.t)); };
+      return [f(), f(), f()];
+    },
+    sampler: 'One positive stable frailty \\(V\\) (index \\(1/\\theta\\), drawn by Kanter\u2019s formula) shared by all three: \\(U_i = \\exp\\{-(E_i/V)^{1/\\theta}\\}\\) (Marshall and Olkin, 1988).',
+    tex: 'C(u,v,w)=\\exp\\left\\{-\\left[(-\\ln u)^{\\theta}+(-\\ln v)^{\\theta}+(-\\ln w)^{\\theta}\\right]^{1/\\theta}\\right\\}',
+    support: 'the unit cube; all three marginals are uniform',
+    about: 'Three variables whose large values come together. The density is the third mixed derivative of \\(C\\), worked out in closed form.',
+    facts: ['Every pair has the bivariate Gumbel\u2013Hougaard copula, with Kendall\u2019s \\(\\tau = 1 - 1/\\theta\\).', 'It is an extreme-value copula: the copula of three maxima in the limit.'],
+    notice: ['The isosurfaces reach into the corner (1, 1, 1).'], history: 'Gumbel (1960); Hougaard (1986) for the frailty view.', learn: ['copula', 'joint'] });
+
+  tri({ id: 'tri-lomax', name: 'Trivariate Lomax (Pareto II)', kind: 'c3', params: [P('a', 'a (tail index)', 3, 15, 0.1, 10), P('t1', 'θ₁ (scale)', 0.5, 3, 0.1, 1), P('t2', 'θ₂', 0.5, 3, 0.1, 1), P('t3', 'θ₃', 0.5, 3, 0.1, 1)],
+    range: function (p) { var k = Math.pow(200, 1 / p.a) - 1; return { x: [0, k * p.t1], y: [0, k * p.t2], z: [0, k * p.t3] }; },
+    pdf3: function (x, y, z, p) {
+      if (x < 0 || y < 0 || z < 0) return 0;
+      return p.a * (p.a + 1) * (p.a + 2) / (p.t1 * p.t2 * p.t3) * Math.pow(1 + x / p.t1 + y / p.t2 + z / p.t3, -p.a - 3);
+    },
+    mom3: function (p) {
+      var a = p.a, t = [p.t1, p.t2, p.t3], d = (a - 1) * (a - 1) * (a - 2);
+      return { m: t.map(function (v) { return v / (a - 1); }), S: t.map(function (u, i) { return t.map(function (v, j) { return u * v * (i === j ? a : 1) / d; }); }) };
+    },
+    sample: function (p, R) { var w = R.gamma(p.a); return [p.t1 * R.exp() / w, p.t2 * R.exp() / w, p.t3 * R.exp() / w]; },
+    sampler: 'A gamma frailty \\(W \\sim \\text{Gamma}(a)\\): \\(X_i = \\theta_iE_i/W\\) with independent exponentials \\(E_i\\).',
+    tex: 'P(X>x,\\,Y>y,\\,Z>z)=\\left(1+\\frac{x}{\\theta_1}+\\frac{y}{\\theta_2}+\\frac{z}{\\theta_3}\\right)^{-a}',
+    support: '\\(x, y, z > 0\\)',
+    about: 'Three lifetimes or claim sizes that share an unseen gamma frailty, which gives each a Pareto (Lomax) tail.',
+    facts: ['Each pair is the bivariate Lomax law; every correlation is \\(1/a\\).', '\\(V(X_i) = \\frac{a\\theta_i^2}{(a-1)^2(a-2)}\\), \\(\\text{Cov}(X_i, X_j) = \\frac{\\theta_i\\theta_j}{(a-1)^2(a-2)}\\).'],
+    notice: ['Lower \\(a\\): the isosurfaces stretch out along the three axes.'], history: 'Lindley and Singpurwalla (1986); Mardia (1962) for the Pareto type.', learn: ['pareto', 'mixture'] });
+
+  tri({ id: 'tri-inv-dirichlet', name: 'Inverted Dirichlet (trivariate)', kind: 'c3',
+    params: [P('a1', 'α₁', 1, 6, 0.1, 2), P('a2', 'α₂', 1, 6, 0.1, 2), P('a3', 'α₃', 1, 6, 0.1, 3), P('a0', 'α₀ (shared denominator)', 3, 20, 0.1, 12)],
+    range: function (p) {
+      var r = function (a) { var m = a / (p.a0 - 1), v = a * (a + p.a0 - 1) / (Math.pow(p.a0 - 1, 2) * (p.a0 - 2)); return [0, m + 4 * Math.sqrt(v)]; };
+      return { x: r(p.a1), y: r(p.a2), z: r(p.a3) };
+    },
+    prep: function (p) { return { lc: lgamma(p.a0 + p.a1 + p.a2 + p.a3) - lgamma(p.a0) - lgamma(p.a1) - lgamma(p.a2) - lgamma(p.a3) }; },
+    pdf3: function (x, y, z, p, c) {
+      if (x <= 0 || y <= 0 || z <= 0) return 0;
+      return Math.exp(c.lc + (p.a1 - 1) * Math.log(x) + (p.a2 - 1) * Math.log(y) + (p.a3 - 1) * Math.log(z) - (p.a0 + p.a1 + p.a2 + p.a3) * Math.log(1 + x + y + z));
+    },
+    mom3: function (p) {
+      var a = [p.a1, p.a2, p.a3], b = p.a0, d = (b - 1) * (b - 1) * (b - 2);
+      return { m: a.map(function (v) { return v / (b - 1); }), S: a.map(function (u, i) { return a.map(function (v, j) { return i === j ? u * (u + b - 1) / d : u * v / d; }); }) };
+    },
+    sample: function (p, R) { var g = R.gamma(p.a0); return [R.gamma(p.a1) / g, R.gamma(p.a2) / g, R.gamma(p.a3) / g]; },
+    sampler: 'Four independent gamma variables; \\(X_i = G_i/G_0\\).',
+    tex: 'f(x,y,z)=\\frac{\\Gamma(\\alpha_0+\\alpha_1+\\alpha_2+\\alpha_3)}{\\Gamma(\\alpha_0)\\Gamma(\\alpha_1)\\Gamma(\\alpha_2)\\Gamma(\\alpha_3)}\\,\\frac{x^{\\alpha_1-1}y^{\\alpha_2-1}z^{\\alpha_3-1}}{(1+x+y+z)^{\\alpha_0+\\alpha_1+\\alpha_2+\\alpha_3}}',
+    support: '\\(x, y, z > 0\\)',
+    about: 'Three ratios with a common denominator. Each marginal is a beta law of the second kind.',
+    facts: ['\\(E(X_i) = \\frac{\\alpha_i}{\\alpha_0 - 1}\\); all covariances \\(\\frac{\\alpha_i\\alpha_j}{(\\alpha_0-1)^2(\\alpha_0-2)}\\) are positive.', 'The bivariate inverted Dirichlet law in the atlas is a pair from this one.'],
+    notice: ['Raise \\(\\alpha_0\\): the common denominator steadies and the correlations fade.'], history: 'Tiao and Guttman (1965).', learn: ['beta2', 'dirichlet'] });
+
+  tri({ id: 'tri-dirichlet-multinomial', name: 'Dirichlet-multinomial (four categories)', kind: 'd3',
+    params: [P('n', 'n (trials)', 1, 20, 1, 8, 'int'), P('a1', 'α₁', 0.2, 8, 0.1, 2), P('a2', 'α₂', 0.2, 8, 0.1, 1.5), P('a3', 'α₃', 0.2, 8, 0.1, 1), P('a4', 'α₄ (fourth category)', 0.2, 8, 0.1, 2.5)],
+    range: function (p) { return { x: [0, p.n], y: [0, p.n], z: [0, p.n] }; },
+    pmf3: function (i, j, k, p) {
+      var l = p.n - i - j - k;
+      if (i < 0 || j < 0 || k < 0 || l < 0) return 0;
+      var A0 = p.a1 + p.a2 + p.a3 + p.a4, a = [p.a1, p.a2, p.a3, p.a4], x = [i, j, k, l], s = lfact(p.n) + lgamma(A0) - lgamma(p.n + A0);
+      for (var q = 0; q < 4; q++) s += lgamma(x[q] + a[q]) - lgamma(a[q]) - lfact(x[q]);
+      return Math.exp(s);
+    },
+    mom3: function (p) {
+      var a = [p.a1, p.a2, p.a3], A0 = a[0] + a[1] + a[2] + p.a4, f = p.n * (p.n + A0) / (1 + A0);
+      return { m: a.map(function (v) { return p.n * v / A0; }), S: a.map(function (u, i) { return a.map(function (v, j) { return f * ((i === j ? u / A0 : 0) - u * v / (A0 * A0)); }); }) };
+    },
+    sample: function (p, R) {
+      var g = [R.gamma(p.a1), R.gamma(p.a2), R.gamma(p.a3), R.gamma(p.a4)], t = g[0] + g[1] + g[2] + g[3], left = p.n, rest = 1, out = [];
+      for (var q = 0; q < 3; q++) { var pr = g[q] / t / rest, c = R.binom(left, Math.min(1, pr)); out.push(c); left -= c; rest -= g[q] / t; }
+      return out;
+    },
+    sampler: 'Category chances \\((P_1, \\dots, P_4)\\) from a Dirichlet law (four gammas, normalised); then a multinomial count, drawn as a chain of binomials.',
+    tex: 'P(x,y,z)=\\frac{n!}{x!\\,y!\\,z!\\,w!}\\,\\frac{\\Gamma(A)}{\\Gamma(n+A)}\\prod_{i=1}^{4}\\frac{\\Gamma(x_i+\\alpha_i)}{\\Gamma(\\alpha_i)},\\quad w=n-x-y-z,\\ A=\\textstyle\\sum\\alpha_i',
+    support: 'whole numbers \\(x, y, z \\ge 0\\) with \\(x + y + z \\le n\\)',
+    about: 'A multinomial count whose category chances are themselves uncertain (Dirichlet). The counts spread more than multinomial ones.',
+    facts: ['Every variance and covariance is the multinomial one times \\(\\frac{n + A}{1 + A}\\).', 'As all \\(\\alpha_i \\to \\infty\\) with fixed proportions it tends to the multinomial law.'],
+    notice: ['Lower all four \\(\\alpha\\)s: the probability moves to the corners of the simplex.'], history: 'Mosimann (1962), for pollen counts.', learn: ['multinomial', 'dirichlet', 'compound'] });
+
+  tri({ id: 'tri-binomial-chain', name: 'Binomial thinned twice (a chain of three counts)', kind: 'd3',
+    params: [P('n', 'n (trials)', 1, 30, 1, 12, 'int'), P('p', 'p (X-success)', 0.05, 0.95, 0.01, 0.7), P('q', 'q (kept for Y)', 0.05, 0.95, 0.01, 0.6), P('r', 'r (kept again for Z)', 0.05, 0.95, 0.01, 0.5)],
+    range: function (p) { return { x: [0, p.n], y: [0, p.n], z: [0, p.n] }; },
+    pmf3: function (i, j, k, p) {
+      if (k < 0 || j < k || i < j || i > p.n) return 0;
+      var b = function (m, s, c) { return lch(m, s) + s * Math.log(c) + (m - s) * Math.log1p(-c); };
+      return Math.exp(b(p.n, i, p.p) + b(i, j, p.q) + b(j, k, p.r));
+    },
+    mom3: function (p) {
+      var a = p.n * p.p, b = a * p.q, c = b * p.r, vx = a * (1 - p.p), vy = b * (1 - p.p * p.q), vz = c * (1 - p.p * p.q * p.r);
+      return { m: [a, b, c], S: [[vx, p.q * vx, p.q * p.r * vx], [p.q * vx, vy, p.r * vy], [p.q * p.r * vx, p.r * vy, vz]] };
+    },
+    sample: function (p, R) { var x = R.binom(p.n, p.p), y = R.binom(x, p.q); return [x, y, R.binom(y, p.r)]; },
+    sampler: '\\(X \\sim \\text{Bin}(n, p)\\), \\(Y \\sim \\text{Bin}(X, q)\\), \\(Z \\sim \\text{Bin}(Y, r)\\).',
+    tex: 'P(x,y,z)=\\binom{n}{x}p^x(1-p)^{n-x}\\binom{x}{y}q^y(1-q)^{x-y}\\binom{y}{z}r^z(1-r)^{y-z}',
+    support: 'whole numbers \\(0 \\le z \\le y \\le x \\le n\\)',
+    about: 'A funnel: of \\(n\\) applicants \\(X\\) pass a first test, \\(Y\\) of those pass a second and \\(Z\\) of those a third.',
+    facts: ['Each count is binomial: \\(Z \\sim \\text{Bin}(n, pqr)\\).', 'It is a Markov chain: given \\(Y\\), \\(Z\\) does not depend on \\(X\\), so the partial correlation of \\(X\\) and \\(Z\\) given \\(Y\\) is 0.',
+      '\\(\\text{Cov}(X, Z) = qr\\,V(X)\\).'],
+    notice: ['The bars sit inside the wedge \\(z \\le y \\le x\\).'], history: 'Binomial thinning is a standard model for sequential screening.', learn: ['binomial', 'partial'] });
+
+  tri({ id: 'tri-poisson-chain', name: 'Poisson thinned twice (a chain of three counts)', kind: 'd3',
+    params: [P('l', 'λ (mean of X)', 0.2, 12, 0.1, 5), P('q', 'q (kept for Y)', 0.05, 0.95, 0.01, 0.6), P('r', 'r (kept again for Z)', 0.05, 0.95, 0.01, 0.5)],
+    range: function (p) { return { x: [0, Math.ceil(p.l + 4.5 * Math.sqrt(p.l) + 2)], y: [0, Math.ceil(p.l * p.q + 4.5 * Math.sqrt(p.l * p.q) + 2)], z: [0, Math.ceil(p.l * p.q * p.r + 4.5 * Math.sqrt(p.l * p.q * p.r) + 2)] }; },
+    pmf3: function (i, j, k, p) {
+      if (k < 0 || j < k || i < j) return 0;
+      var b = function (m, s, c) { return lch(m, s) + s * Math.log(c) + (m - s) * Math.log1p(-c); };
+      return Math.exp(-p.l + i * Math.log(p.l) - lfact(i) + b(i, j, p.q) + b(j, k, p.r));
+    },
+    mom3: function (p) {
+      var a = p.l, b = a * p.q, c = b * p.r;
+      return { m: [a, b, c], S: [[a, b, c], [b, b, c], [c, c, c]] };
+    },
+    sample: function (p, R) { var x = R.poisson(p.l), y = R.binom(x, p.q); return [x, y, R.binom(y, p.r)]; },
+    sampler: '\\(X \\sim \\text{Poisson}(\\lambda)\\), \\(Y \\sim \\text{Bin}(X, q)\\), \\(Z \\sim \\text{Bin}(Y, r)\\).',
+    tex: 'P(x,y,z)=e^{-\\lambda}\\frac{\\lambda^x}{x!}\\binom{x}{y}q^y(1-q)^{x-y}\\binom{y}{z}r^z(1-r)^{y-z}',
+    support: 'whole numbers \\(0 \\le z \\le y \\le x\\)',
+    about: 'Events arrive as a Poisson count; each is noticed with chance \\(q\\), and each noticed one is reported with chance \\(r\\).',
+    facts: ['Each count is Poisson: \\(Y \\sim \\text{Poisson}(\\lambda q)\\), \\(Z \\sim \\text{Poisson}(\\lambda qr)\\).', 'Every covariance equals the mean of the smaller count: \\(\\text{Cov}(X, Z) = \\lambda qr\\).',
+      '\\(X - Y\\), \\(Y - Z\\) and \\(Z\\) are independent Poisson counts.'],
+    notice: ['Compare with the binomial chain: here the counts have no upper limit.'], history: 'Poisson thinning: R\u00e9nyi (1956).', learn: ['poisson', 'binomial'] });
+
+  tri({ id: 'tri-uniform-order', name: 'Three order statistics of a uniform sample', kind: 'c3', bounded3: true,
+    params: [P('n', 'n (sample size)', 3, 20, 1, 5, 'int'), P('i', 'i (rank of X)', 1, 18, 1, 1, 'int'), P('j', 'j (rank of Y)', 2, 19, 1, 3, 'int'), P('k', 'k (rank of Z)', 3, 20, 1, 5, 'int')],
+    check: function (p) { return (p.i < 1 || p.i >= p.j || p.j >= p.k || p.k > p.n) ? 'The ranks must satisfy 1 ≤ i < j < k ≤ n.' : null; },
+    range: cube01,
+    prep: function (p) { return { lc: lfact(p.n) - lfact(p.i - 1) - lfact(p.j - p.i - 1) - lfact(p.k - p.j - 1) - lfact(p.n - p.k) }; },
+    pdf3: function (x, y, z, p, c) {
+      if (!(x > 0 && y > x && z > y && z < 1)) return 0;
+      return Math.exp(c.lc + (p.i - 1) * Math.log(x) + (p.j - p.i - 1) * Math.log(y - x) + (p.k - p.j - 1) * Math.log(z - y) + (p.n - p.k) * Math.log(1 - z));
+    },
+    mom3: function (p) {
+      var r = [p.i, p.j, p.k], n1 = p.n + 1, d = n1 * n1 * (p.n + 2);
+      return { m: r.map(function (v) { return v / n1; }), S: r.map(function (a) { return r.map(function (b) { var lo = Math.min(a, b), hi = Math.max(a, b); return lo * (n1 - hi) / d; }); }) };
+    },
+    sample: function (p, R) { var u = []; for (var q = 0; q < p.n; q++) u.push(R.u()); u.sort(function (a, b) { return a - b; }); return [u[p.i - 1], u[p.j - 1], u[p.k - 1]]; },
+    sampler: 'Draw \\(n\\) uniform numbers, sort them, and keep the \\(i\\)-th, \\(j\\)-th and \\(k\\)-th smallest.',
+    tex: 'f(x,y,z)=\\frac{n!\\;x^{i-1}(y-x)^{j-i-1}(z-y)^{k-j-1}(1-z)^{n-k}}{(i-1)!\\,(j-i-1)!\\,(k-j-1)!\\,(n-k)!},\\quad 0<x<y<z<1',
+    support: '\\(0 < x < y < z < 1\\)',
+    about: 'Three order statistics of a uniform sample; with \\(n = 3\\) and ranks 1, 2, 3 the density is the constant 6 on a corner of the cube.',
+    facts: ['\\(\\text{Cov}(U_{(a)}, U_{(b)}) = \\frac{a(n+1-b)}{(n+1)^2(n+2)}\\) for \\(a \\le b\\).', 'Given the middle one, the other two are independent (the order statistics form a Markov chain).'],
+    notice: ['Take \\(n = 3\\), ranks 1, 2, 3: the isosurface is the edge of a wedge, because the density is flat.'], history: 'See David and Nagaraja, Order Statistics (2003).', learn: ['order', 'joint'] });
+
+  tri({ id: 'tri-logistic', name: 'Gumbel multivariate logistic (trivariate)', kind: 'c3',
+    params: [P('s1', 's₁ (scale)', 0.3, 2, 0.1, 1), P('s2', 's₂ (scale)', 0.3, 2, 0.1, 1), P('s3', 's₃ (scale)', 0.3, 2, 0.1, 1)],
+    range: function (p) { return { x: [-4.5 * p.s1, 4.5 * p.s1], y: [-4.5 * p.s2, 4.5 * p.s2], z: [-4.5 * p.s3, 4.5 * p.s3] }; },
+    pdf3: function (x, y, z, p) {
+      var a = Math.exp(-x / p.s1), b = Math.exp(-y / p.s2), c = Math.exp(-z / p.s3), D = 1 + a + b + c;
+      return 6 * a * b * c / (D * D * D * D) / (p.s1 * p.s2 * p.s3);
+    },
+    mom3: function (p) {
+      var s = [p.s1, p.s2, p.s3], v = PI * PI / 3;
+      return { m: [0, 0, 0], S: s.map(function (u, i) { return s.map(function (w, j) { return u * w * (i === j ? v : v / 2); }); }) };
+    },
+    sample: function (p, R) { var w = Math.log(R.exp()); return [p.s1 * (w - Math.log(R.exp())), p.s2 * (w - Math.log(R.exp())), p.s3 * (w - Math.log(R.exp()))]; },
+    sampler: 'A shared exponential \\(W\\): \\(X_i = s_i(\\ln W - \\ln E_i)\\), because \\(E\\,e^{-Wt} = 1/(1+t)\\).',
+    tex: 'F(x,y,z)=\\frac{1}{1+e^{-x/s_1}+e^{-y/s_2}+e^{-z/s_3}}',
+    support: 'all of three-dimensional space',
+    about: 'The three-variable form of Gumbel\u2019s bivariate logistic law. Every pair has correlation exactly 1/2.',
+    facts: ['Each marginal is logistic with variance \\(\\pi^2s_i^2/3\\).', 'Every pair is Gumbel\u2019s bivariate logistic law, so all correlations are 1/2, whatever the scales.',
+      'The density is \\(\\frac{6e^{-x-y-z}}{(1+e^{-x}+e^{-y}+e^{-z})^4}\\) for unit scales.'],
+    notice: ['The isosurfaces are rounded triangles pointing towards the negative octant.'], history: 'E. J. Gumbel (1961).', learn: ['joint', 'mvn'] });
+
+  tri({ id: 'tri-skew-normal', name: 'Trivariate skew-normal (Azzalini)', kind: 'c3',
+    params: [P('r12', 'ρ₁₂ (of Ω)', -0.9, 0.9, 0.05, 0.5), P('r13', 'ρ₁₃', -0.9, 0.9, 0.05, 0.3), P('r23', 'ρ₂₃', -0.9, 0.9, 0.05, 0.2),
+      P('a1', 'α₁ (skewness)', -6, 6, 0.25, 3), P('a2', 'α₂', -6, 6, 0.25, -1), P('a3', 'α₃', -6, 6, 0.25, 2)], check: CORR3,
+    range: function () { return { x: [-3.5, 3.5], y: [-3.5, 3.5], z: [-3.5, 3.5] }; },
+    prep: function (p) {
+      var O = [[1, p.r12, p.r13], [p.r12, 1, p.r23], [p.r13, p.r23, 1]], a = [p.a1, p.a2, p.a3];
+      var Oa = O.map(function (row) { return row[0] * a[0] + row[1] * a[1] + row[2] * a[2]; }), q = Math.sqrt(1 + a[0] * Oa[0] + a[1] * Oa[1] + a[2] * Oa[2]);
+      var d = Oa.map(function (v) { return v / q; }), M = O.map(function (row, i) { return row.map(function (v, j) { return v - d[i] * d[j]; }); });
+      return { O: O, Oi: S.invertMatrix(O), det: det3(O), d: d, L: chol3(M) };
+    },
+    pdf3: function (x, y, z, p, c) { return 2 * Math.exp(-0.5 * quad3(x, y, z, c.Oi)) / (Math.pow(2 * PI, 1.5) * Math.sqrt(c.det)) * S.normCdf(p.a1 * x + p.a2 * y + p.a3 * z); },
+    mom3: function (p, c) {
+      var k = Math.sqrt(2 / PI), d = c.d;
+      return { m: d.map(function (v) { return k * v; }), S: c.O.map(function (row, i) { return row.map(function (v, j) { return v - (2 / PI) * d[i] * d[j]; }); }) };
+    },
+    sample: function (p, R, c) {
+      var u0 = Math.abs(R.norm()), z = [R.norm(), R.norm(), R.norm()], L = c.L;
+      var w = [L[0][0] * z[0], L[1][0] * z[0] + L[1][1] * z[1], L[2][0] * z[0] + L[2][1] * z[1] + L[2][2] * z[2]];
+      return [c.d[0] * u0 + w[0], c.d[1] * u0 + w[1], c.d[2] * u0 + w[2]];
+    },
+    sampler: '\\(\\mathbf X = \\boldsymbol\\delta|U_0| + \\mathbf W\\), with \\(U_0 \\sim N(0, 1)\\) and \\(\\mathbf W \\sim N_3(\\mathbf 0, \\Omega - \\boldsymbol\\delta\\boldsymbol\\delta^\\top)\\) independent, \\(\\boldsymbol\\delta = \\frac{\\Omega\\boldsymbol\\alpha}{\\sqrt{1 + \\boldsymbol\\alpha^\\top\\Omega\\boldsymbol\\alpha}}\\).',
+    tex: 'f(\\mathbf x)=2\\,\\phi_3(\\mathbf x;\\Omega)\\,\\Phi(\\boldsymbol\\alpha^\\top\\mathbf x)',
+    support: 'all of three-dimensional space',
+    about: 'A normal density tilted by a normal distribution function: one direction, \\(\\boldsymbol\\alpha\\), is favoured, and the ellipsoids become egg-shaped.',
+    facts: ['\\(E(\\mathbf X) = \\sqrt{2/\\pi}\\,\\boldsymbol\\delta\\), \\(V(\\mathbf X) = \\Omega - \\frac{2}{\\pi}\\boldsymbol\\delta\\boldsymbol\\delta^\\top\\).', '\\(\\boldsymbol\\alpha = \\mathbf 0\\) is the trivariate normal; every pair is bivariate skew-normal.'],
+    notice: ['Set all three \\(\\alpha\\)s to 0, then raise one: the isosurfaces bulge in that direction.'], history: 'Azzalini and Dalla Valle (1996).', learn: ['mvn', 'joint'] });
+
+  function diceOrd(k) {
+    return remember('dice3' + k, function () {
+      var m = [0, 0, 0], M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], w = 1 / (k * k * k);
+      for (var a = 1; a <= k; a++) for (var b = 1; b <= k; b++) for (var c = 1; c <= k; c++) {
+        var v = [a, b, c].sort(function (s, t) { return s - t; });
+        for (var i = 0; i < 3; i++) { m[i] += w * v[i]; for (var j = 0; j < 3; j++) M[i][j] += w * v[i] * v[j]; }
+      }
+      return { m: m, S: M.map(function (row, i) { return row.map(function (v, j) { return v - m[i] * m[j]; }); }) };
+    });
+  }
+  tri({ id: 'tri-dice-order', name: 'Smallest, middle and largest of three dice', kind: 'd3', params: [P('k', 'k (faces on each die)', 2, 12, 1, 6, 'int')],
+    range: function (p) { return { x: [1, p.k], y: [1, p.k], z: [1, p.k] }; },
+    pmf3: function (i, j, l, p) {
+      if (i < 1 || l > p.k || j < i || l < j) return 0;
+      return (i === l ? 1 : (i === j || j === l) ? 3 : 6) / (p.k * p.k * p.k);
+    },
+    mom3: function (p) { return diceOrd(p.k); },
+    sample: function (p, R) { var v = [0, 0, 0].map(function () { return 1 + Math.floor(p.k * R.u()); }).sort(function (s, t) { return s - t; }); return v; },
+    sampler: 'Roll three dice and sort the values.',
+    tex: 'P(x,y,z)=\\frac{c}{k^3},\\quad c=\\begin{cases}6,&x<y<z\\\\3,&\\text{two of them equal}\\\\1,&x=y=z\\end{cases}',
+    support: 'whole numbers \\(1 \\le x \\le y \\le z \\le k\\)',
+    about: 'The order statistics of three dice. A cell with three different values can arise in 3! = 6 orders, a cell with a repeated value in 3.',
+    facts: ['The moments in the summary come from listing all \\(k^3\\) outcomes.', '\\(E(\\text{middle}) = \\frac{k+1}{2}\\) by symmetry.'],
+    notice: ['The diagonal cells stand lower than their neighbours.'], history: 'Counting the orders of dice goes back to Galileo\u2019s note on three dice (about 1620).', learn: ['order', 'jointd'] });
+
   /* Families, in the order the page lists them */
   A.GROUPS = [
     ['elliptical', 'Normal and elliptical', 'Elliptical contours: the normal and its heavier-tailed relatives.'],
@@ -1918,6 +3513,8 @@
     ['extreme', 'Extreme values', 'Limit laws for pairs of maxima, with Gumbel marginals.'],
     ['logistic', 'Logistic', 'Logistic marginals.'],
     ['built', 'Built from conditionals or marginals', 'Laws defined by what their conditional distributions are, or by joining chosen marginals.'],
+    ['sampling', 'Sampling distributions', 'Pairs of statistics from one sample: order statistics, sums, the sample mean and variance.'],
+    ['circular', 'Angles (circular data)', 'Two angles at once, on a torus: von Mises laws.'],
     ['bayes', 'Bayesian', 'A conjugate prior for a normal mean and precision.'],
     ['copula', 'Copulas', 'Pure dependence: uniform marginals, so only the way the variables move together is shown.'],
     ['discrete', 'Discrete', 'Pairs of counts: drawn as bars.'],

@@ -133,8 +133,9 @@ async function setParam(page, k, v) {
           await page.selectOption('#at-rtype', rt);
           await page.click('#at-prob-go');
           const po = await page.textContent('#at-prob-out');
-          const m = po.match(/= ([0-9.]+)/);
-          if (!m || !(+m[1] >= 0 && +m[1] <= 1.00001)) fail(d.id + ' region ' + rt + ': ' + po.slice(0, 100));
+          const m = po.match(/= ([0-9.]+)(?: × 10\^(-?\d+))?/);      // small values are shown as a × 10^-k
+          const pv = m ? +m[1] * Math.pow(10, m[2] ? +m[2] : 0) : NaN;
+          if (!(pv >= 0 && pv <= 1.00001)) fail(d.id + ' region ' + rt + ': ' + po.slice(0, 100));
           const tot = po.match(/total probability as ([0-9.]+)/);
           if (!tot || Math.abs(+tot[1] - 1) > 1e-3) fail(d.id + ' region ' + rt + ': total ' + (tot && tot[1]));
           lap('region ' + rt);

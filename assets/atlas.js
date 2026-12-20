@@ -53,6 +53,10 @@
     laplace: [C + 'theoretical-continuous-distributions/unit2.html#8-laplace-double-exponential-distribution', 'Laplace (double exponential) distribution'],
     compound: [C + 'distribution-theory/unit2.html#6-compound-distributions', 'Compound distributions'],
     extreme: [C + 'distribution-theory/unit4.html#the-gumbel-extreme-value-limit', 'The Gumbel (extreme-value) limit'],
+    truncated: [C + 'distribution-theory/unit2.html#2-truncated-distributions', 'Truncated distributions'],
+    fdist: [C + 'distribution-theory/unit3.html#4-the-f-distribution', 'The F distribution'],
+    meanvar: [C + 'distribution-theory/unit3.html#2-the-distribution-of-the-sample-mean-and-variance', 'The distribution of the sample mean and variance'],
+    vonmises: [C + 'theoretical-continuous-distributions/unit4.html#angles-as-data-the-von-mises-distribution', 'Angles as data: the von Mises distribution'],
     logisticd: null
   };
   const learnLink = (k) => (LEARN[k] ? '<a href="' + LEARN[k][0] + '">' + LEARN[k][1] + '</a>' : '');

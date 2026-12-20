@@ -17,6 +17,9 @@ const path = require('path');
 const fs = require('fs');
 const A = require(path.join(__dirname, '..', 'assets', 'atlas-lib.js'));
 const REF = JSON.parse(fs.readFileSync(path.join(__dirname, 'atlas_reference.json'), 'utf8'));
+// --only=id1,id2 limits the run to those distributions (for working on a few at a time)
+const ONLY = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
+const want = id => !ONLY.length || ONLY.includes(id);
 
 let fails = 0, passes = 0;
 function ok(cond, msg) { if (cond) passes++; else { fails++; console.log('FAIL ' + msg); } }
@@ -27,6 +30,7 @@ const fmt = v => (typeof v === 'number' ? (Math.abs(v) < 1e-3 || Math.abs(v) >= 
 // Values the library finds by numerical integration or root-finding get a looser tolerance.
 const LOOSE = { cheriyan: 1e-7, 't-copula': 1e-7, frank: 1e-7 };
 for (const c of REF.cases) {
+  if (!want(c.id)) continue;
   const d = A.byId(c.id);
   if (!d) { ok(false, 'unknown id ' + c.id); continue; }
   const p = c.p, at = c.at;
@@ -50,6 +54,7 @@ function region(r) {
   throw new Error('region ' + r.type);
 }
 for (const q of REF.probs) {
+  if (!want(q.id)) continue;
   const d = A.byId(q.id), res = A.probability(d, q.p, region(q.region));
   const tol = d.kind === 'd' ? 1e-9 : 1e-6;
   ok(Math.abs(res.mass - 1) <= (d.kind === 'd' ? 1e-9 : 1e-6), `probability ${q.id} ${JSON.stringify(q.p)}: total ${fmt(res.mass)}`);
@@ -68,11 +73,15 @@ for (const q of REF.probs) {
 // A finite window cannot hold quite all of the variance when the fourth moment is infinite
 // (Mardia's Pareto with a = 3 loses about 2 parts in 100,000), so that law gets a slightly looser check;
 // such laws also get no variance check on the simulated sample.
-const HEAVY = { 'mardia-pareto': 2e-5, lomax2: 2e-5, pearson7: 2e-5, 'skew-t': 2e-5 };
+const HEAVY = { 'mardia-pareto': 2e-5, lomax2: 2e-5, pearson7: 2e-5, 'skew-t': 2e-5, slash: 2e-5, 'pareto-conditionals': 2e-5,
+  'bivariate-f': 2e-5, burr2: 2e-5, 'normal-inv-gamma': 2e-5, 'frechet-logistic': 2e-5 };
 function noFourth(d, p) {
   return (d.id === 'student-t' && p.nu <= 4) || (d.id === 'mardia-pareto' && p.a <= 4) ||
     (d.id === 'inv-dirichlet' && p.a3 <= 4) || d.id === 'cauchy' || (d.id === 'lomax2' && p.a <= 4) ||
-    (d.id === 'pearson7' && p.m <= 3) || (d.id === 'skew-t' && p.nu <= 4);
+    (d.id === 'pearson7' && p.m <= 3) || (d.id === 'skew-t' && p.nu <= 4) || (d.id === 'slash' && p.q <= 4) ||
+    (d.id === 'pareto-conditionals' && p.a <= 4) || (d.id === 'bivariate-f' && p.n0 <= 8) ||
+    (d.id === 'burr2' && (p.k * p.c1 <= 4 || p.k * p.c2 <= 4)) || (d.id === 'normal-inv-gamma' && p.a <= 4) ||
+    (d.id === 'frechet-logistic' && p.al <= 4);
 }
 
 const checkWindow = (d, p) => A.window(d, p);
@@ -96,6 +105,7 @@ function sampleCheck(label, d, p, mom, pts, exact) {
 }
 
 for (const d of A.list) {
+  if (!want(d.id)) continue;
   const sets = [A.defaults(d)].concat(REF.sets[d.id] || []);
   sets.forEach((p, si) => {
     const label = `${d.id} set ${si} ${JSON.stringify(p)}`;
@@ -133,7 +143,11 @@ for (const d of A.list) {
       laplace2: (t, q) => Math.exp(-Math.SQRT2 * Math.abs(t) / q.s1) / (Math.SQRT2 * q.s1),
       'olkin-liu': (t, q) => Math.exp(lg(q.a + q.c) - lg(q.a) - lg(q.c) + (q.a - 1) * Math.log(t) + (q.c - 1) * Math.log(1 - t)),
       'fgm-normal': (t) => Math.exp(-0.5 * t * t) / Math.sqrt(2 * Math.PI),
-      'bev-logistic': (t) => Math.exp(-t - Math.exp(-t)), 'bev-mixed': (t) => Math.exp(-t - Math.exp(-t))
+      'bev-logistic': (t) => Math.exp(-t - Math.exp(-t)), 'bev-mixed': (t) => Math.exp(-t - Math.exp(-t)),
+      'bev-neg-logistic': (t) => Math.exp(-t - Math.exp(-t)),
+      'frechet-logistic': (t, q) => q.al * Math.pow(t, -q.al - 1) * Math.exp(-Math.pow(t, -q.al)),
+      'fgm-logistic': (t) => Math.exp(-t) / Math.pow(1 + Math.exp(-t), 2), 'amh-logistic': (t) => Math.exp(-t) / Math.pow(1 + Math.exp(-t), 2),
+      'mean-variance': (t, q) => { const s = q.sg / Math.sqrt(q.n); return Math.exp(-0.5 * ((t - q.mu) / s) ** 2) / (s * Math.sqrt(2 * Math.PI)); }
     };
     const mr = d.range(p);
     [0.25, 0.5, 0.75].forEach(f => {

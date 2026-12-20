@@ -128,8 +128,13 @@ time could reproduce it without external help.
   gamma, beta/Pareto, copulas, discrete, trivariate); phase 2 (20 December 2026) brought it to 75
   (Pearson II and VII, Laplace, skew-t, Gumbel Types II and III, Hougaard Weibull, Lomax, Olkin–Liu
   beta, extreme-value laws, laws built from conditionals or marginals, seven more copulas, five more
-  discrete and six more trivariate laws); later phases add families until the atlas
-  passes the ~135 of the third-party page the owner showed us. That page is a list of features
+  discrete and six more trivariate laws); phase 3 (20 December 2026) brought it to 138, past the
+  ~135 of the third-party page the owner showed us (BB1–BB10 and other Archimedean copulas,
+  asymmetric extreme-value copulas, rotated and survival copulas, Kotz, power-exponential, slash,
+  NIG and variance-gamma laws, half-normal, truncated normal, Birnbaum–Saunders, Nakagami, Moran
+  and gamma-conditionals laws, bivariate F and Burr, normal–inverse-gamma, two new groups
+  (sampling distributions; two angles on a torus, the von Mises sine and cosine models), eight more
+  discrete and ten more trivariate laws). That page is a list of features
   only: never copy its code or wording and never name its author. Each law: sliders, 3-D surface,
   contours, marginals, moments, conditionals and regression curves, a probability calculator,
   a seeded simulation, formula, facts and "Learn this" links to course sections; the home view

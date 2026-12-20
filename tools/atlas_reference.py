@@ -678,6 +678,453 @@ for p in allsets('zip2'):
     f = DISC['zip2'][0]
     addprob('zip2', p, {'type': 'sum', 't': 3}, sum(f(x, y, p) for x in range(4) for y in range(4 - x)))
 
+# ---------------- Phase 3 (December 2026) ----------------
+# As in phase 2, densities that are derivatives of a distribution, survival or copula function are
+# differentiated with sympy; mixtures are integrated over their mixing law; normalising constants
+# are found by quadrature, so none of these values shares the library's own formulas.
+import mpmath as mpm
+
+mpm.mp.dps = 30
+
+SETS.update({
+    'bb1': [dict(t=2, d=1.2), dict(t=0.3, d=3)], 'bb3': [dict(t=1, d=2), dict(t=2.5, d=0.3)],
+    'bb6': [dict(t=1, d=2), dict(t=3, d=1.2)], 'bb7': [dict(t=1, d=2), dict(t=3, d=0.4)],
+    'bb8': [dict(t=1.5, d=1), dict(t=5, d=0.3)], 'bb9': [dict(t=1.3, d=3), dict(t=4, d=0.3)],
+    'bb10': [dict(t=0.5, d=0.95), dict(t=3, d=0.2)], 'nelsen16': [dict(t=0.3), dict(t=8)], 'nelsen19': [dict(t=0.5), dict(t=5)],
+    'tawn': [dict(t=1.5, p1=1, p2=1), dict(t=5, p1=0.7, p2=0.2)], 'asym-mixed': [dict(t=1, f=0), dict(t=0.3, f=0.2)],
+    'asym-neg-logistic': [dict(t=0.5, p1=1, p2=1), dict(t=3, p1=0.3, p2=0.8)], 'cubic': [dict(t=-1), dict(t=0.5)],
+    'clayton-90': [dict(t=0.5), dict(t=6)], 'gumbel-90': [dict(t=1.3), dict(t=4)], 'joe-survival': [dict(t=1.3), dict(t=6)],
+    'kotz': [dict(s1=2, s2=0.5, r=-0.6, n=1), dict(s1=1, s2=1.5, r=0.8, n=4)],
+    'power-exp': [dict(s1=2, s2=0.5, r=-0.6, b=0.6), dict(s1=1, s2=1.5, r=0.7, b=4)],
+    'slash': [dict(s1=1.5, s2=1, r=-0.4, q=8), dict(s1=1, s2=2, r=0.7, q=15)],
+    'nig2': [dict(s1=2, s2=0.5, r=-0.5, al=3, dl=2), dict(s1=1, s2=1, r=0.8, al=0.6, dl=0.5)],
+    'vg2': [dict(s1=2, s2=0.5, r=-0.5, lam=1.5), dict(s1=1, s2=1, r=0.8, lam=6)],
+    'half-normal2': [dict(s1=2, s2=0.5, r=-0.6), dict(s1=1, s2=1.5, r=0.9)],
+    'trunc-normal2': [dict(s1=2, s2=0.5, r=-0.6), dict(s1=1, s2=1.5, r=0.9)],
+    'birnbaum-saunders2': [dict(a1=0.2, a2=1.5, b1=2, b2=0.5, r=-0.5), dict(a1=1, a2=0.3, b1=1, b2=3, r=0.8)],
+    'nakagami2': [dict(m=1, om=2, rho=0), dict(m=3, om=0.7, rho=0.85)],
+    'moran': [dict(a1=0.8, a2=5, r=-0.5), dict(a1=6, a2=1.5, r=0.9)],
+    'gamma-conditionals': [dict(a=0.8, b=1.5, t=3), dict(a=4, b=1, t=0.2)],
+    'pareto-conditionals': [dict(a=6, t=1), dict(a=8, t=3)],
+    'normal-parabola': [dict(s1=0.5, a=-2, sg=0.3), dict(s1=1.5, a=0.5, sg=1)],
+    'bivariate-f': [dict(n0=10, n1=2, n2=15), dict(n0=30, n1=8, n2=1.5)],
+    'burr2': [dict(c1=2.5, c2=2, k=2.5), dict(c1=1, c2=4, k=6)],
+    'normal-inv-gamma': [dict(m0=1, ka=3, a=6, b=1), dict(m0=-2, ka=0.5, a=4.5, b=4)],
+    'mo-weibull': [dict(l1=2, l2=0.5, l12=1, c=1), dict(l1=0.5, l2=1.5, l12=0, c=3)],
+    'fgm-logistic': [dict(t=-1), dict(t=0.4)], 'amh-logistic': [dict(t=-0.7), dict(t=0.9)],
+    'frechet-logistic': [dict(al=6, m=1), dict(al=4.5, m=4)], 'bev-neg-logistic': [dict(t=0.5), dict(t=4)],
+    'uniform-order': [dict(n=2, i=1, j=2), dict(n=10, i=4, j=9)], 'exp-minmax': [dict(n=2, l=3), dict(n=10, l=0.5)],
+    'uniform-sum': [dict(w=0.3), dict(w=2.5)], 'stick-break': [dict(a=0.6), dict(a=3)],
+    'mean-variance': [dict(mu=1, sg=2, n=3), dict(mu=-1, sg=0.5, n=25)], 'normal-minmax': [dict(n=2), dict(n=8)],
+    'vm-sine': [dict(k1=0.5, k2=3, lam=-1), dict(k1=4, k2=0, lam=3)],
+    'vm-cosine': [dict(k1=0.5, k2=3, k3=1.5), dict(k1=0, k2=0, k3=-2)],
+    'dice-sum': [dict(k=2), dict(k=10)], 'dice-minmax': [dict(k=2), dict(k=10)],
+    'neyman-pair': [dict(l=0.5, f=4), dict(l=8, f=0.3)], 'success-times': [dict(p=0.8), dict(p=0.1)],
+    'zt-poisson2': [dict(l1=0.3, l2=0.2, l12=0), dict(l1=4, l2=1, l12=2.5)],
+    'partial-successes': [dict(n=4, m=3, p=0.8), dict(n=20, m=7, p=0.15)],
+    'nb-thinning': [dict(r=0.8, p=0.25, q=0.9), dict(r=8, p=0.7, q=0.2)],
+    'beta-binomial2': [dict(n1=3, n2=12, a=0.5, b=0.5), dict(n1=15, n2=6, a=6, b=2)],
+    'tri-gumbel': [dict(t=1.8)], 'tri-lomax': [dict(a=12, t1=0.5, t2=2, t3=1)],
+    'tri-inv-dirichlet': [dict(a1=3, a2=2, a3=4, a0=20)],
+    'tri-dirichlet-multinomial': [dict(n=5, a1=0.5, a2=3, a3=1, a4=0.8)],
+    'tri-binomial-chain': [dict(n=6, p=0.3, q=0.9, r=0.2)], 'tri-poisson-chain': [dict(l=2, q=0.3, r=0.9)],
+    'tri-uniform-order': [dict(n=8, i=2, j=4, k=6)], 'tri-logistic': [dict(s1=0.5, s2=1.5, s3=1)],
+    'tri-skew-normal': [dict(r12=-0.3, r13=0.4, r23=0.1, a1=-2, a2=4, a3=0)], 'tri-dice-order': [dict(k=4)],
+})
+DEFAULTS.update({
+    'bb1': dict(t=0.5, d=1.5), 'bb3': dict(t=1.5, d=0.8), 'bb6': dict(t=1.5, d=1.5), 'bb7': dict(t=1.5, d=1), 'bb8': dict(t=3, d=0.7),
+    'bb9': dict(t=2, d=1), 'bb10': dict(t=1.5, d=0.7), 'nelsen16': dict(t=1), 'nelsen19': dict(t=1.5),
+    'tawn': dict(t=2.5, p1=0.4, p2=0.9), 'asym-mixed': dict(t=0.6, f=-0.1), 'asym-neg-logistic': dict(t=1.5, p1=0.5, p2=1),
+    'cubic': dict(t=1.5), 'clayton-90': dict(t=2), 'gumbel-90': dict(t=2), 'joe-survival': dict(t=2.5),
+    'kotz': dict(s1=1, s2=1, r=0.5, n=2), 'power-exp': dict(s1=1, s2=1, r=0.5, b=2), 'slash': dict(s1=1, s2=1, r=0.5, q=5),
+    'nig2': dict(s1=1, s2=1, r=0.5, al=1, dl=1), 'vg2': dict(s1=1, s2=1, r=0.5, lam=2),
+    'half-normal2': dict(s1=1, s2=1, r=0.5), 'trunc-normal2': dict(s1=1, s2=1, r=0.5),
+    'birnbaum-saunders2': dict(a1=0.5, a2=0.8, b1=1, b2=1, r=0.5), 'nakagami2': dict(m=1.5, om=1, rho=0.5),
+    'moran': dict(a1=2, a2=4, r=0.6), 'gamma-conditionals': dict(a=2, b=3, t=1),
+    'pareto-conditionals': dict(a=5, t=0.5), 'normal-parabola': dict(s1=1, a=1, sg=0.5),
+    'bivariate-f': dict(n0=12, n1=4, n2=6), 'burr2': dict(c1=2, c2=3, k=3), 'normal-inv-gamma': dict(m0=0, ka=1, a=5, b=2),
+    'mo-weibull': dict(l1=1, l2=1, l12=0.5, c=2), 'fgm-logistic': dict(t=0.8), 'amh-logistic': dict(t=0.6),
+    'frechet-logistic': dict(al=5, m=2), 'bev-neg-logistic': dict(t=1.5),
+    'uniform-order': dict(n=5, i=2, j=4), 'exp-minmax': dict(n=4, l=1), 'uniform-sum': dict(w=1), 'stick-break': dict(a=1),
+    'mean-variance': dict(mu=0, sg=1, n=8), 'normal-minmax': dict(n=3),
+    'vm-sine': dict(k1=2, k2=1.5, lam=2), 'vm-cosine': dict(k1=2, k2=2, k3=-1),
+    'dice-sum': dict(k=6), 'dice-minmax': dict(k=6), 'neyman-pair': dict(l=3, f=1.5), 'success-times': dict(p=0.3),
+    'zt-poisson2': dict(l1=2, l2=1.5, l12=1), 'partial-successes': dict(n=12, m=5, p=0.4), 'nb-thinning': dict(r=3, p=0.4, q=0.5),
+    'beta-binomial2': dict(n1=8, n2=10, a=2, b=3),
+    'tri-gumbel': dict(t=1.5), 'tri-lomax': dict(a=10, t1=1, t2=1, t3=1), 'tri-inv-dirichlet': dict(a1=2, a2=2, a3=3, a0=12),
+    'tri-dirichlet-multinomial': dict(n=8, a1=2, a2=1.5, a3=1, a4=2.5), 'tri-binomial-chain': dict(n=12, p=0.7, q=0.6, r=0.5),
+    'tri-poisson-chain': dict(l=5, q=0.6, r=0.5), 'tri-uniform-order': dict(n=5, i=1, j=3, k=5), 'tri-logistic': dict(s1=1, s2=1, s3=1),
+    'tri-skew-normal': dict(r12=0.5, r13=0.3, r23=0.2, a1=3, a2=-1, a3=2), 'tri-dice-order': dict(k=6),
+})
+
+# --- copulas: C written out with sympy; the density is its mixed derivative ---
+_d, _p1, _p2, _r = sp.symbols('delta p1 p2 r', positive=True)
+_f = sp.Symbol('phi', real=True)
+_tr = sp.Symbol('thr', real=True)
+xu, yv = -sp.log(U_), -sp.log(V_)
+ub, vb = 1 - U_, 1 - V_
+_S16 = U_ + V_ - 1 - _th * (1 / U_ + 1 / V_ - 1)
+_bx, _by = -sp.log(1 - ub ** _th), -sp.log(1 - vb ** _th)
+CEXPR3 = {
+    'bb1': ((1 + ((U_ ** -_th - 1) ** _d + (V_ ** -_th - 1) ** _d) ** (1 / _d)) ** (-1 / _th), ('t', 'd')),
+    'bb3': (sp.exp(-(sp.log(sp.exp(_d * xu ** _th) + sp.exp(_d * yv ** _th) - 1) / _d) ** (1 / _th)), ('t', 'd')),
+    'bb6': (1 - (1 - sp.exp(-(_bx ** _d + _by ** _d) ** (1 / _d))) ** (1 / _th), ('t', 'd')),
+    'bb7': (1 - (1 - ((1 - ub ** _th) ** -_d + (1 - vb ** _th) ** -_d - 1) ** (-1 / _d)) ** (1 / _th), ('t', 'd')),
+    'bb8': ((1 - (1 - (1 - (1 - _d * U_) ** _th) * (1 - (1 - _d * V_) ** _th) / (1 - (1 - _d) ** _th)) ** (1 / _th)) / _d, ('t', 'd')),
+    'bb9': (sp.exp(1 / _d - ((1 / _d + xu) ** _th + (1 / _d + yv) ** _th - _d ** -_th) ** (1 / _th)), ('t', 'd')),
+    'bb10': (U_ * V_ * (1 - _d * (1 - U_ ** _th) * (1 - V_ ** _th)) ** (-1 / _th), ('t', 'd')),
+    'nelsen16': ((_S16 + sp.sqrt(_S16 ** 2 + 4 * _th)) / 2, ('t',)),
+    'nelsen19': (_th / sp.log(sp.exp(_th / U_) + sp.exp(_th / V_) - sp.exp(_th)), ('t',)),
+    'tawn': (sp.exp(-(1 - _p1) * xu - (1 - _p2) * yv - ((_p1 * xu) ** _r + (_p2 * yv) ** _r) ** (1 / _r)), ('t', 'p1', 'p2')),
+    'asym-mixed': (sp.exp(-(xu + yv) * (1 - (_tr + _f) * (yv / (xu + yv)) + _tr * (yv / (xu + yv)) ** 2 + _f * (yv / (xu + yv)) ** 3)), ('t', 'f')),
+    'asym-neg-logistic': (U_ * V_ * sp.exp(((_p1 * xu) ** -_r + (_p2 * yv) ** -_r) ** (-1 / _r)), ('t', 'p1', 'p2')),
+    'cubic': (U_ * V_ + _t * U_ * ub * (1 - 2 * U_) * V_ * vb * (1 - 2 * V_), ('t',)),
+    'clayton-90': (U_ - (U_ ** -_th + vb ** -_th - 1) ** (-1 / _th), ('t',)),
+    'gumbel-90': (U_ - sp.exp(-(xu ** _th + (-sp.log(vb)) ** _th) ** (1 / _th)), ('t',)),
+    'joe-survival': (U_ + V_ - (U_ ** _th + V_ ** _th - U_ ** _th * V_ ** _th) ** (1 / _th), ('t',)),
+}
+CSYM = {'bb1': (_th, _d), 'bb3': (_th, _d), 'bb6': (_th, _d), 'bb7': (_th, _d), 'bb8': (_th, _d), 'bb9': (_th, _d), 'bb10': (_th, _d),
+        'tawn': (_r, _p1, _p2), 'asym-mixed': (_tr, _f), 'asym-neg-logistic': (_r, _p1, _p2), 'cubic': (_t,)}
+for did, (expr, keys) in CEXPR3.items():
+    syms = CSYM.get(did, (_th,))
+    Cf = sp.lambdify((U_, V_) + syms, expr, 'mpmath')
+    cf = sp.lambdify((U_, V_) + syms, sp.diff(expr, U_, V_), 'mpmath')
+    CFUN[did] = (lambda Cf, keys: lambda u, v, p: float(Cf(mpm.mpf(u), mpm.mpf(v), *[mpm.mpf(p[k]) for k in keys])))(Cf, keys), \
+                (lambda cf, keys: lambda u, v, p: float(cf(mpm.mpf(u), mpm.mpf(v), *[mpm.mpf(p[k]) for k in keys])))(cf, keys)
+    for p in allsets(did):
+        C, c = CFUN[did]
+        for u, v in COP_PTS:
+            add('pdf', did, p, (u, v), c(u, v, p))
+            add('cdf', did, p, (u, v), C(u, v, p))
+
+# Kendall's tau of the Archimedean copulas: τ = 1 + 4 ∫ φ/φ' over (0, 1), from the generators (Genest and MacKay)
+_s = sp.Symbol('s', positive=True)
+GEN = {
+    'bb1': ((_s ** -_th - 1) ** _d, (_th, _d)), 'bb3': (sp.exp(_d * (-sp.log(_s)) ** _th) - 1, (_th, _d)),
+    'bb6': ((-sp.log(1 - (1 - _s) ** _th)) ** _d, (_th, _d)), 'bb7': ((1 - (1 - _s) ** _th) ** -_d - 1, (_th, _d)),
+    'bb8': (-sp.log((1 - (1 - _d * _s) ** _th) / (1 - (1 - _d) ** _th)), (_th, _d)),
+    'bb9': ((1 / _d - sp.log(_s)) ** _th - _d ** -_th, (_th, _d)), 'bb10': (sp.log((1 - _d) * _s ** -_th + _d), (_th, _d)),
+    'nelsen16': ((_th / _s + 1) * (1 - _s), (_th,)), 'nelsen19': (sp.exp(_th / _s) - sp.exp(_th), (_th,)),
+    'joe-survival': (-sp.log(1 - (1 - _s) ** _th), (_th,)),     # the survival copula has the same τ as the Joe copula
+}
+for did, (g, syms) in GEN.items():
+    ratio = sp.lambdify((_s,) + syms, g / sp.diff(g, _s), 'mpmath')
+    keys = ['t', 'd'][:len(syms)]
+    for p in allsets(did):
+        a = [mpm.mpf(p[k]) for k in keys]
+        def rt(s):      # φ/φ' tends to 0 at both ends; nodes that round onto an end give 0 / 0
+            try:
+                v = ratio(s, *a)
+            except ZeroDivisionError:
+                return mpm.mpf(0)
+            return mpm.mpf(0) if mpm.isnan(v) else v
+        I = mpm.quad(rt, [0, mpm.mpf('1e-8'), mpm.mpf('1e-4'), mpm.mpf('0.01'), 0.1, 0.5, 0.9, 0.99, 0.9999, 1])
+        add('tau', did, p, (), float(1 + 4 * I))
+for p in allsets('clayton-90'):
+    add('tau', 'clayton-90', p, (), -ClaytonCopula(theta=p['t']).tau())
+for p in allsets('gumbel-90'):
+    add('tau', 'gumbel-90', p, (), -GumbelCopula(theta=p['t']).tau())
+for p in allsets('cubic'):
+    C, c = CFUN['cubic']
+    add('tau', 'cubic', p, (), 4 * dbl(lambda u, v: C(u, v, p) * c(u, v, p)) - 1)
+    add('rhoS', 'cubic', p, (), 12 * dbl(lambda u, v: C(u, v, p)) - 3)
+
+
+# Spearman's rho of the asymmetric extreme-value copulas: ρ_S = 12 ∫ (1 + A(t))^{-2} dt - 3, A the Pickands function
+def pick(did, t, p):
+    if did == 'tawn':
+        return (1 - p['p1']) * (1 - t) + (1 - p['p2']) * t + ((p['p1'] * (1 - t)) ** p['t'] + (p['p2'] * t) ** p['t']) ** (1 / p['t'])
+    if did == 'asym-mixed':
+        return 1 - (p['t'] + p['f']) * t + p['t'] * t * t + p['f'] * t ** 3
+    if t <= 0 or t >= 1:
+        return 1.0
+    return 1 - ((p['p1'] * (1 - t)) ** -p['t'] + (p['p2'] * t) ** -p['t']) ** (-1 / p['t'])
+
+
+for did in ['tawn', 'asym-mixed', 'asym-neg-logistic']:
+    for p in allsets(did):
+        I = integrate.quad(lambda t: 1 / (1 + pick(did, t, p)) ** 2, 0, 1, epsabs=1e-14, epsrel=1e-13, limit=200)[0]
+        add('rhoS', did, p, (), 12 * I - 3)
+
+
+# --- elliptical laws: f = g(Q) / (π σ1 σ2 √(1-ρ²) ∫ g), or a normal mixture integrated over its mixing law ---
+def det_(p): return p['s1'] * p['s2'] * math.sqrt(1 - p['r'] ** 2)
+
+
+def ell_norm(g, p, q):
+    tot = integrate.quad(g, 0, np.inf, epsabs=1e-15, epsrel=1e-13, limit=400)[0]
+    return g(q) / (math.pi * det_(p) * tot)
+
+
+def normix(q, p, dens, lo, hi, brk=()):   # ∫ e^{-Q/(2v)}/(2π det v) h(v) dv over the variance v
+    f = lambda v: math.exp(-q / (2 * v)) / (2 * math.pi * det_(p) * v) * dens(v) if v > 0 else 0.0
+    pts = [lo] + [b for b in brk if lo < b < hi] + [hi]
+    return sum(integrate.quad(f, a, b, epsabs=1e-16, epsrel=1e-13, limit=400)[0] for a, b in zip(pts[:-1], pts[1:]))
+
+
+def f_kotz(x, y, p): return ell_norm(lambda q: q ** (p['n'] - 1) * math.exp(-q / 2), p, ell_q(x, y, p))
+def f_powexp(x, y, p): return ell_norm(lambda q: math.exp(-q ** p['b'] / 2), p, ell_q(x, y, p))
+def f_slash(x, y, p):     # X = W Z with W = U^{-1/q}: the variance v = w² has density (q/2) v^{-q/2-1} on v > 1
+    return normix(ell_q(x, y, p), p, lambda v: p['q'] / 2 * v ** (-p['q'] / 2 - 1), 1, np.inf, (2, 10, 100))
+def f_nig(x, y, p):       # variance inverse Gaussian with mean δ/α and shape δ²
+    mu, lam = p['dl'] / p['al'], p['dl'] ** 2
+    return normix(ell_q(x, y, p), p, lambda v: stats.invgauss.pdf(v, mu / lam, scale=lam), 0, np.inf, (mu / 10, mu, 5 * mu, 30 * mu))
+def f_vg(x, y, p):        # variance gamma(λ) / λ
+    l = p['lam']
+    return normix(ell_q(x, y, p), p, lambda v: stats.gamma.pdf(v, l, scale=1 / l), 0, np.inf, (1e-4, 0.01, 0.1, 1, 3, 10))
+
+
+def phi2_(x, y, s1, s2, r): return mvn(0, 0, s1, s2, r).pdf([x, y])
+
+
+def quadP(r):   # P(Z1 > 0, Z2 > 0) for a standard normal pair, by one integral
+    s = math.sqrt(1 - r * r)
+    return integrate.quad(lambda x: stats.norm.pdf(x) * stats.norm.cdf(r * x / s), 0, np.inf, epsabs=1e-15, epsrel=1e-13)[0]
+
+
+_a, _b = sp.symbols('alpha beta', positive=True)
+_bsz = (sp.sqrt(X_ / _b) - sp.sqrt(_b / X_)) / _a
+bs_z, bs_dz = sp.lambdify((X_, _a, _b), _bsz), sp.lambdify((X_, _a, _b), sp.diff(_bsz, X_))
+
+
+def f_bs(x, y, p):
+    return phi2_(bs_z(x, p['a1'], p['b1']), bs_z(y, p['a2'], p['b2']), 1, 1, p['r']) * bs_dz(x, p['a1'], p['b1']) * bs_dz(y, p['a2'], p['b2'])
+
+
+def f_nak(x, y, p):      # (X², Y²) is a Poisson-gamma mixture: N ~ NB(m, 1-ρ), then two independent gamma(m + N) values
+    m, rho, sc = p['m'], p['rho'], (1 - p['rho']) * p['om'] / p['m']
+    if rho == 0:
+        return 4 * x * y * stats.gamma.pdf(x * x, m, scale=p['om'] / m) * stats.gamma.pdf(y * y, m, scale=p['om'] / m)
+    s, k = 0.0, 0
+    while True:
+        t = stats.nbinom.pmf(k, m, 1 - rho) * stats.gamma.pdf(x * x, m + k, scale=sc) * stats.gamma.pdf(y * y, m + k, scale=sc)
+        s += t
+        k += 1
+        if k > 30 and t < 1e-20 * s:
+            break
+    return 4 * x * y * s
+
+
+def f_moran(x, y, p):
+    z1 = stats.norm.ppf(stats.gamma.cdf(x, p['a1'])) if stats.gamma.cdf(x, p['a1']) < 0.5 else stats.norm.isf(stats.gamma.sf(x, p['a1']))
+    z2 = stats.norm.ppf(stats.gamma.cdf(y, p['a2'])) if stats.gamma.cdf(y, p['a2']) < 0.5 else stats.norm.isf(stats.gamma.sf(y, p['a2']))
+    c = phi2_(z1, z2, 1, 1, p['r']) / (stats.norm.pdf(z1) * stats.norm.pdf(z2))
+    return c * stats.gamma.pdf(x, p['a1']) * stats.gamma.pdf(y, p['a2'])
+
+
+def f_gcond(x, y, p):    # ∫∫ x^{a-1} y^{b-1} e^{-x-y-θxy} = Γ(a) Γ(b) θ^{-b} U(b, b - a + 1, 1/θ)
+    a, b, t = p['a'], p['b'], p['t']
+    k = math.gamma(a) * math.gamma(b) * t ** -b * special.hyperu(b, b - a + 1, 1 / t)
+    return x ** (a - 1) * y ** (b - 1) * math.exp(-x - y - t * x * y) / k
+
+
+def f_pcond(x, y, p):    # integrating x out first leaves ∫ (1+y)^{-α} / (α(1+θy)) dy
+    a, t = p['a'], p['t']
+    J = integrate.quad(lambda y: (1 + y) ** -a / (a * (1 + t * y)), 0, np.inf, epsabs=1e-15, epsrel=1e-13)[0]
+    return (1 + x + y + t * x * y) ** (-(a + 1)) / J
+
+
+def f_bivf(x, y, p):     # X = G1/D, Y = G2/D with G_i = χ²(ν_i)/ν_i and D = χ²(ν0)/ν0: integrate over D
+    n0, n1, n2 = p['n0'], p['n1'], p['n2']
+    g = lambda d: d * d * n1 * stats.chi2.pdf(x * d * n1, n1) * n2 * stats.chi2.pdf(y * d * n2, n2) * n0 * stats.chi2.pdf(d * n0, n0)
+    return sum(integrate.quad(g, a, b, epsabs=1e-16, epsrel=1e-13, limit=400)[0] for a, b in [(0, 0.5), (0.5, 1), (1, 2), (2, np.inf)])
+
+
+_c1, _c2, _k = sp.symbols('c1 c2 k', positive=True)
+d_burr = sp.lambdify((X_, Y_, _c1, _c2, _k), sp.diff((1 + X_ ** _c1 + Y_ ** _c2) ** -_k, X_, Y_), 'mpmath')
+_l1, _l2, _l12, _cw = sp.symbols('l1 l2 l12 cw', positive=True)
+d_mow_hi = sp.lambdify((X_, Y_, _l1, _l2, _l12, _cw), sp.diff(sp.exp(-(_l1 + _l12) * X_ ** _cw - _l2 * Y_ ** _cw), X_, Y_), 'mpmath')
+d_mow_lo = sp.lambdify((X_, Y_, _l1, _l2, _l12, _cw), sp.diff(sp.exp(-_l1 * X_ ** _cw - (_l2 + _l12) * Y_ ** _cw), X_, Y_), 'mpmath')
+d_amhl = sp.lambdify((xr, yr, _t), sp.diff(1 / (1 + sp.exp(-xr) + sp.exp(-yr) + (1 - _t) * sp.exp(-xr - yr)), xr, yr), 'mpmath')
+_al = sp.Symbol('al', positive=True)
+d_frl = sp.lambdify((X_, Y_, _al, _m), sp.diff(sp.exp(-(X_ ** (-_al * _m) + Y_ ** (-_al * _m)) ** (1 / _m)), X_, Y_), 'mpmath')
+d_bnl = sp.lambdify((xr, yr, _th), sp.diff(sp.exp(-sp.exp(-xr) - sp.exp(-yr) + (sp.exp(_th * xr) + sp.exp(_th * yr)) ** (-1 / _th)), xr, yr), 'mpmath')
+_n, _lam = sp.symbols('n lam', positive=True)
+d_emm = sp.lambdify((X_, Y_, _n, _lam), -sp.diff((sp.exp(-_lam * X_) - sp.exp(-_lam * Y_)) ** _n, X_, Y_), 'mpmath')
+_Phi = lambda t: (1 + sp.erf(t / sp.sqrt(2))) / 2
+d_nmm = sp.lambdify((xr, yr, _n), -sp.diff((_Phi(yr) - _Phi(xr)) ** _n, xr, yr), 'mpmath')
+mf = lambda f: lambda *a: float(f(*[mpm.mpf(v) for v in a]))
+
+
+def f_mow(x, y, p):
+    f = d_mow_hi if x > y else d_mow_lo
+    return mf(f)(x, y, p['l1'], p['l2'], p['l12'], p['c'])
+
+
+def F_lg(x): return 1 / (1 + math.exp(-x))
+
+
+def vm_const(p, lx, ly):
+    return integrate.dblquad(lambda y, x: math.exp(lx(x, p) + ly(x, y, p)), -math.pi, math.pi, -math.pi, math.pi, epsabs=1e-13, epsrel=1e-12)[0]
+
+
+VM = {
+    'vm-sine': (lambda x, p: p['k1'] * math.cos(x), lambda x, y, p: p['k2'] * math.cos(y) + p['lam'] * math.sin(x) * math.sin(y)),
+    'vm-cosine': (lambda x, p: p['k1'] * math.cos(x), lambda x, y, p: p['k2'] * math.cos(y) - p['k3'] * math.cos(x - y)),
+}
+_vmC = {}
+
+
+def f_vm(did):
+    lx, ly = VM[did]
+
+    def f(x, y, p):
+        key = (did, tuple(sorted(p.items())))
+        if key not in _vmC:
+            _vmC[key] = vm_const(p, lx, ly)
+        return math.exp(lx(x, p) + ly(x, y, p)) / _vmC[key]
+    return f
+
+
+CONT.update({
+    'kotz': (f_kotz, lambda p: [(0.3, -0.2), (1, -0.5), (-2.5, 3)]),
+    'power-exp': (f_powexp, lambda p: [(0, 0), (1, -0.5), (-1.5, 2)]),
+    'slash': (f_slash, lambda p: [(0, 0), (1, -0.5), (-4, 6)]),
+    'nig2': (f_nig, lambda p: [(0, 0), (1, -0.5), (-2.5, 3)]),
+    'vg2': (f_vg, lambda p: [(0, 0), (1, -0.5), (-2.5, 3)]),
+    'half-normal2': (lambda x, y, p: 2 * (phi2_(x, y, p['s1'], p['s2'], p['r']) + phi2_(x, -y, p['s1'], p['s2'], p['r'])), lambda p: [(0.3, 0.4), (1, 1), (2, 0.5)]),
+    'trunc-normal2': (lambda x, y, p: phi2_(x, y, p['s1'], p['s2'], p['r']) / quadP(p['r']), lambda p: [(0.3, 0.4), (1, 1), (2, 0.5)]),
+    'birnbaum-saunders2': (f_bs, lambda p: [(0.8 * p['b1'], 1.1 * p['b2']), (1.5 * p['b1'], 0.7 * p['b2']), (0.5 * p['b1'], 2 * p['b2'])]),
+    'nakagami2': (f_nak, lambda p: [(0.5 * math.sqrt(p['om']), 0.7 * math.sqrt(p['om'])), (math.sqrt(p['om']), math.sqrt(p['om'])), (1.5 * math.sqrt(p['om']), 0.4 * math.sqrt(p['om']))]),
+    'moran': (f_moran, lambda p: [(1, 2), (p['a1'], p['a2']), (0.3 * p['a1'] + 0.2, 2 * p['a2'])]),
+    'gamma-conditionals': (f_gcond, lambda p: [(0.5, 1), (2, 2), (4, 0.5)]),
+    'pareto-conditionals': (f_pcond, lambda p: [(0.1, 0.2), (1, 1), (3, 0.5)]),
+    'normal-parabola': (lambda x, y, p: stats.norm.pdf(x, 0, p['s1']) * stats.norm.pdf(y, p['a'] * x * x, p['sg']), lambda p: [(0, 0.1), (0.5, 0.3), (-1, 1)]),
+    'bivariate-f': (f_bivf, lambda p: [(0.5, 1), (1, 1), (2, 0.7)]),
+    'burr2': (lambda x, y, p: mf(d_burr)(x, y, p['c1'], p['c2'], p['k']), lambda p: [(0.5, 0.5), (1, 0.8), (2, 0.3)]),
+    'normal-inv-gamma': (lambda x, y, p: stats.norm.pdf(x, p['m0'], math.sqrt(y / p['ka'])) * stats.invgamma.pdf(y, p['a'], scale=p['b']),
+                         lambda p: [(p['m0'], 0.5), (p['m0'] + 0.5, 0.3), (p['m0'] - 1, 1.2)]),
+    'mo-weibull': (f_mow, lambda p: [(0.2, 0.7), (1.2, 0.4), (0.9, 1.5)]),
+    'fgm-logistic': (lambda x, y, p: stats.logistic.pdf(x) * stats.logistic.pdf(y) * (1 + p['t'] * (1 - 2 * F_lg(x)) * (1 - 2 * F_lg(y))), lambda p: [(0, 0), (1, -1), (-2, 3)]),
+    'amh-logistic': (lambda x, y, p: mf(d_amhl)(x, y, p['t']), lambda p: [(0, 0), (1, -1), (-2, 3)]),
+    'frechet-logistic': (lambda x, y, p: mf(d_frl)(x, y, p['al'], p['m']), lambda p: [(0.8, 1), (1.2, 1.5), (2, 0.9)]),
+    'bev-neg-logistic': (lambda x, y, p: mf(d_bnl)(x, y, p['t']), lambda p: [(0, 0), (1, 2), (-1, 0.5), (4, 3)]),
+    'uniform-order': (lambda x, y, p: stats.dirichlet.pdf([x, y - x, 1 - y], [p['i'], p['j'] - p['i'], p['n'] - p['j'] + 1]),
+                      lambda p: [(0.2, 0.5), (0.4, 0.7), (0.1, 0.9)]),
+    'exp-minmax': (lambda x, y, p: mf(d_emm)(x, y, p['n'], p['l']), lambda p: [(0.1 / p['l'], 0.5 / p['l']), (0.3 / p['l'], 1.2 / p['l']), (1 / p['l'], 3 / p['l'])]),
+    'uniform-sum': (lambda x, y, p: stats.uniform.pdf(x) * stats.uniform.pdf(y - x, 0, p['w']), lambda p: [(0.3, 0.3 + 0.5 * p['w']), (0.7, 0.7 + 0.1 * p['w']), (0.5, 0.45)]),
+    'stick-break': (lambda x, y, p: stats.beta.pdf(x, p['a'], 1) * stats.uniform.pdf(y, 0, x), lambda p: [(0.5, 0.2), (0.9, 0.6), (0.2, 0.1)]),
+    'mean-variance': (lambda x, y, p: stats.norm.pdf(x, p['mu'], p['sg'] / math.sqrt(p['n'])) * (p['n'] - 1) / p['sg'] ** 2 * stats.chi2.pdf((p['n'] - 1) * y / p['sg'] ** 2, p['n'] - 1),
+                      lambda p: [(p['mu'], p['sg'] ** 2), (p['mu'] + 0.3 * p['sg'], 0.6 * p['sg'] ** 2), (p['mu'] - 0.2 * p['sg'], 1.5 * p['sg'] ** 2)]),
+    'normal-minmax': (lambda x, y, p: mf(d_nmm)(x, y, p['n']), lambda p: [(-1, 1), (-0.5, 0.3), (-2, 1.5)]),
+    'vm-sine': (f_vm('vm-sine'), lambda p: [(0, 0), (1, -0.5), (2.5, -2), (-1, 1.5)]),
+    'vm-cosine': (f_vm('vm-cosine'), lambda p: [(0, 0), (1, -0.5), (2.5, -2), (-1, 1.5)]),
+})
+for did in ['kotz', 'power-exp', 'slash', 'nig2', 'vg2', 'half-normal2', 'trunc-normal2', 'birnbaum-saunders2', 'nakagami2', 'moran',
+            'gamma-conditionals', 'pareto-conditionals', 'normal-parabola', 'bivariate-f', 'burr2', 'normal-inv-gamma', 'mo-weibull',
+            'fgm-logistic', 'amh-logistic', 'frechet-logistic', 'bev-neg-logistic', 'uniform-order', 'exp-minmax', 'uniform-sum',
+            'stick-break', 'mean-variance', 'normal-minmax', 'vm-sine', 'vm-cosine']:
+    f, pts = CONT[did]
+    for p in allsets(did):
+        for pt in pts(p):
+            add('pdf', did, p, pt, f(pt[0], pt[1], p))
+for p in allsets('frechet-logistic'):
+    add('tau', 'frechet-logistic', p, (), GumbelCopula(theta=p['m']).tau() if p['m'] > 1 else 0.0)
+
+
+# --- discrete laws ---
+def pmf_dmm(i, j, p):    # enumerate the k² equally likely pairs
+    k = p['k']
+    return sum(1 for a in range(1, k + 1) for b in range(1, k + 1) if min(a, b) == i and max(a, b) == j) / k ** 2
+
+
+def pmf_bb2(i, j, p):    # integrate the two binomial chances over the beta law
+    g = lambda t: stats.binom.pmf(i, p['n1'], t) * stats.binom.pmf(j, p['n2'], t) * stats.beta.pdf(t, p['a'], p['b'])
+    return integrate.quad(g, 0, 1, epsabs=1e-16, epsrel=1e-13, limit=200, points=[0.001, 0.01, 0.1, 0.5, 0.9, 0.99, 0.999])[0]
+
+
+DISC.update({
+    'dice-sum': (lambda i, j, p: sum(1 for a in range(1, p['k'] + 1) for b in range(1, p['k'] + 1) if a == i and a + b == j) / p['k'] ** 2,
+                 lambda p: [(1, 2), (2, 5), (p['k'], p['k'] + 1), (1, 9)]),
+    'dice-minmax': (pmf_dmm, lambda p: [(1, 1), (1, 2), (2, p['k']), (2, 1)]),
+    'neyman-pair': (lambda i, j, p: stats.poisson.pmf(i, p['l']) * (stats.poisson.pmf(j, p['f'] * i) if i else float(j == 0)),
+                    lambda p: [(0, 0), (0, 1), (2, 3), (4, 5)]),
+    'success-times': (lambda i, j, p: stats.geom.pmf(i, p['p']) * stats.geom.pmf(j - i, p['p']) if j > i else 0.0,
+                      lambda p: [(1, 2), (2, 5), (4, 7), (3, 3)]),
+    'zt-poisson2': (lambda i, j, p: 0.0 if i == j == 0 else pmf_bpois(i, j, p) / (1 - math.exp(-(p['l1'] + p['l2'] + p['l12']))),
+                    lambda p: [(0, 0), (1, 0), (2, 3), (4, 1)]),
+    'partial-successes': (lambda i, j, p: stats.binom.pmf(i, p['m'], p['p']) * stats.binom.pmf(j - i, p['n'] - p['m'], p['p']),
+                          lambda p: [(0, 0), (2, 5), (p['m'], p['n']), (1, 3)]),
+    'nb-thinning': (lambda i, j, p: stats.nbinom.pmf(i, p['r'], p['p']) * stats.binom.pmf(j, i, p['q']), lambda p: [(0, 0), (3, 1), (6, 2), (4, 4)]),
+    'beta-binomial2': (pmf_bb2, lambda p: [(0, 0), (2, 3), (p['n1'], 1), (1, p['n2'])]),
+})
+for did in ['dice-sum', 'dice-minmax', 'neyman-pair', 'success-times', 'zt-poisson2', 'partial-successes', 'nb-thinning', 'beta-binomial2']:
+    f, pts = DISC[did]
+    for p in allsets(did):
+        for pt in pts(p):
+            add('pmf', did, p, pt, f(pt[0], pt[1], p))
+
+# --- trivariate laws ---
+C3g = sp.exp(-(xu ** _th + yv ** _th + (-sp.log(W_)) ** _th) ** (1 / _th))
+c3g = sp.lambdify((U_, V_, W_, _th), sp.diff(C3g, U_, V_, W_), 'mpmath')
+_a3, _t1, _t2, _t3 = sp.symbols('a3 t1 t2 t3', positive=True)
+d3_lomax = sp.lambdify((X_, Y_, Z_, _a3, _t1, _t2, _t3), -sp.diff((1 + X_ / _t1 + Y_ / _t2 + Z_ / _t3) ** -_a3, X_, Y_, Z_), 'mpmath')
+zr = sp.Symbol('zr', real=True)
+d3_logis = sp.lambdify((xr, yr, zr, _t1, _t2, _t3), sp.diff(1 / (1 + sp.exp(-xr / _t1) + sp.exp(-yr / _t2) + sp.exp(-zr / _t3)), xr, yr, zr), 'mpmath')
+
+
+def sn3(pt, p):
+    O = np.array([[1, p['r12'], p['r13']], [p['r12'], 1, p['r23']], [p['r13'], p['r23'], 1]])
+    return 2 * stats.multivariate_normal(np.zeros(3), O).pdf(pt) * stats.norm.cdf(p['a1'] * pt[0] + p['a2'] * pt[1] + p['a3'] * pt[2])
+
+
+def invdir3(pt, p):     # (x, y, z, 1)/(1 + x + y + z) is Dirichlet; the Jacobian of that map is (1 + s)^{-4}
+    s = 1 + sum(pt)
+    return stats.dirichlet.pdf([pt[0] / s, pt[1] / s, pt[2] / s, 1 / s], [p['a1'], p['a2'], p['a3'], p['a0']]) * s ** -4
+
+
+TRI = {
+    'tri-gumbel': ('pdf3', lambda pt, p: mf(c3g)(*pt, p['t']), [(0.2, 0.3, 0.4), (0.5, 0.5, 0.5), (0.9, 0.15, 0.6)]),
+    'tri-lomax': ('pdf3', lambda pt, p: mf(d3_lomax)(*pt, p['a'], p['t1'], p['t2'], p['t3']), [(0.05, 0.1, 0.02), (0.1, 0.1, 0.1), (0.3, 0.05, 0.2)]),
+    'tri-inv-dirichlet': ('pdf3', invdir3, [(0.1, 0.1, 0.2), (0.2, 0.3, 0.1), (0.05, 0.4, 0.5)]),
+    'tri-dirichlet-multinomial': ('pmf3', lambda pt, p: stats.dirichlet_multinomial.pmf(list(pt) + [p['n'] - sum(pt)], [p['a1'], p['a2'], p['a3'], p['a4']], p['n']),
+                                  [(0, 0, 0), (2, 1, 1), (1, 0, 3)]),
+    'tri-binomial-chain': ('pmf3', lambda pt, p: stats.multinomial.pmf([pt[0] - pt[1], pt[1] - pt[2], pt[2], p['n'] - pt[0]], p['n'],
+                                                                       [p['p'] * (1 - p['q']), p['p'] * p['q'] * (1 - p['r']), p['p'] * p['q'] * p['r'], 1 - p['p']])
+                           if p['n'] >= pt[0] >= pt[1] >= pt[2] >= 0 else 0.0, [(5, 3, 1), (2, 2, 0), (4, 1, 1)]),
+    'tri-poisson-chain': ('pmf3', lambda pt, p: stats.poisson.pmf(pt[0] - pt[1], p['l'] * (1 - p['q'])) * stats.poisson.pmf(pt[1] - pt[2], p['l'] * p['q'] * (1 - p['r']))
+                          * stats.poisson.pmf(pt[2], p['l'] * p['q'] * p['r']) if pt[0] >= pt[1] >= pt[2] >= 0 else 0.0, [(0, 0, 0), (5, 3, 1), (2, 2, 2)]),
+    'tri-uniform-order': ('pdf3', lambda pt, p: stats.dirichlet.pdf([pt[0], pt[1] - pt[0], pt[2] - pt[1], 1 - pt[2]], [p['i'], p['j'] - p['i'], p['k'] - p['j'], p['n'] - p['k'] + 1]),
+                          [(0.1, 0.3, 0.6), (0.2, 0.25, 0.9), (0.4, 0.5, 0.7)]),
+    'tri-logistic': ('pdf3', lambda pt, p: mf(d3_logis)(*pt, p['s1'], p['s2'], p['s3']), [(0, 0, 0), (0.5, -0.3, 1), (-1, 1, -0.5)]),
+    'tri-skew-normal': ('pdf3', sn3, [(0, 0, 0), (0.5, -0.3, 1), (-1, 1, -0.5)]),
+    'tri-dice-order': ('pmf3', lambda pt, p: sum(1 for a in range(1, p['k'] + 1) for b in range(1, p['k'] + 1) for c in range(1, p['k'] + 1)
+                                                 if tuple(sorted((a, b, c))) == tuple(pt)) / p['k'] ** 3, [(1, 1, 1), (1, 2, 2), (1, 2, 3)]),
+}
+for did, (what, f, pts) in TRI.items():
+    for p in allsets(did):
+        for pt in pts:
+            add(what, did, p, pt, f(pt, p))
+
+# --- probabilities of regions for some of the phase 3 laws ---
+for did in ['bb1', 'bb7', 'tawn', 'clayton-90']:
+    C = CFUN[did][0]
+    for p in allsets(did):
+        a, b, c, d = 0.2, 0.7, 0.1, 0.6
+        addprob(did, p, {'type': 'rect', 'a': a, 'b': b, 'c': c, 'd': d}, C(b, d, p) - C(a, d, p) - C(b, c, p) + C(a, c, p))
+for p in allsets('mo-weibull'):     # includes the line x = y
+    a, b = 0.4, 0.9
+    addprob('mo-weibull', p, {'type': 'rect', 'a': a, 'b': 1e9, 'c': b, 'd': 1e9},
+            math.exp(-p['l1'] * a ** p['c'] - p['l2'] * b ** p['c'] - p['l12'] * max(a, b) ** p['c']))
+for p in allsets('burr2'):
+    a, b = 0.5, 0.8
+    addprob('burr2', p, {'type': 'rect', 'a': a, 'b': 1e9, 'c': b, 'd': 1e9}, (1 + a ** p['c1'] + b ** p['c2']) ** -p['k'])
+for p in allsets('fgm-logistic'):
+    Fx, Fy = F_lg(0.5), F_lg(-0.3)
+    addprob('fgm-logistic', p, {'type': 'rect', 'a': -1e9, 'b': 0.5, 'c': -1e9, 'd': -0.3}, Fx * Fy * (1 + p['t'] * (1 - Fx) * (1 - Fy)))
+for p in allsets('exp-minmax'):     # P(min > a, max <= b) = (e^{-λa} - e^{-λb})^n
+    a, b = 0.2 / p['l'], 1.5 / p['l']
+    addprob('exp-minmax', p, {'type': 'rect', 'a': a, 'b': 1e9, 'c': -1e9, 'd': b}, (math.exp(-p['l'] * a) - math.exp(-p['l'] * b)) ** p['n'])
+for p in allsets('dice-sum'):
+    f = DISC['dice-sum'][0]
+    addprob('dice-sum', p, {'type': 'sum', 't': p['k'] + 3}, sum(f(i, j, p) for i in range(1, p['k'] + 1) for j in range(2, 2 * p['k'] + 1) if i + j <= p['k'] + 3))
+for p in allsets('neyman-pair'):
+    f = DISC['neyman-pair'][0]
+    addprob('neyman-pair', p, {'type': 'xley'}, sum(f(i, j, p) for i in range(80) for j in range(i, 400)))
+for p in allsets('uniform-order'):
+    f = CONT['uniform-order'][0]
+    addprob('uniform-order', p, {'type': 'sum', 't': 0.8}, integrate.dblquad(lambda y, x: f(x, y, p), 0, 0.4, lambda x: x, lambda x: 0.8 - x, epsabs=1e-13)[0])
+
 # Fitting: bivariate normal MLE and Mardia's measures on a fixed data set
 rs = np.random.default_rng(20261217)
 xy = rs.multivariate_normal([10, 20], [[4, 2.4], [2.4, 9]], size=40)
