@@ -20,6 +20,8 @@ drift from its numbers. The spec keys:
            (binom, wilcoxon, mannwhitney) it is the table value: reject when the statistic is
            at most crit (or at least its mirror image); omit it for binom to have it found.
     stat   the value of the statistic found in the Calculation (as the page prints it)
+    stats  instead of stat, several values on the same law, as name:value pairs separated by
+           commas (the effects of a factorial, all tested on F with the same df)
     name   the statistic's symbol (Z, t, χ², F, S, W⁺, U₁, d); part  a label such as (a)
     dl, du Durbin-Watson bounds (dist=dw)
 
@@ -177,7 +179,8 @@ def text(x, y, s, cls, anchor="middle"):
 def continuous(spec):
     d, tail, alpha = spec["dist"], spec.get("tail", "two"), float(spec.get("alpha", 0.05))
     law = Law(d, **{k: float(spec[k]) for k in ("df", "df1", "df2") if k in spec})
-    stat = float(spec["stat"].replace("−", "-"))
+    many = parse_stats(spec) if "stats" in spec else None
+    stat = many[0][1] if many else float(spec["stat"].replace("−", "-"))
     crits = [float(c) for c in spec["crit"].replace("−", "-").split(",")]
     # the table's critical value(s) against the exact quantile(s)
     if tail == "two":
@@ -195,6 +198,8 @@ def continuous(spec):
         lo, hi = -4.0, 4.0
     else:
         lo, hi = 0.0, max(law.ppf(0.998), crits[-1] * 1.25)
+        if d == "f":           # F has a long tail: keep the acceptance region wide enough to read
+            hi = min(hi, crits[-1] * 2.2)
     sx = lambda x: L + (x - lo) / (hi - lo) * (R - L)
     xs = [lo + (hi - lo) * i / 240 for i in range(241)]
     ys = [law.pdf(x) if not (d != "z" and d != "t" and x <= 0) else 0 for x in xs]
@@ -228,20 +233,26 @@ def continuous(spec):
     # region labels
     a0, a1 = sx(max(acc[0], lo)), sx(min(acc[1], hi))
     ax = (a0 + a1) / 2
-    so = sx(stat) if lo <= stat <= hi else None
+    so = sx(stat) if lo <= stat <= hi and not many else None
     if so is not None and abs(so - ax) < 66:
         # the observed line would cross the label: centre it in the wider part
         left, right = so - a0, a1 - so
         ax = (a0 + so) / 2 if left > right else (so + a1) / 2
         ax = max(ax, so + 64) if right >= left else min(ax, so - 64)
     ax = max(L + 62, min(R - 62, ax))
-    out.append(text(ax, BASE - 22, "Acceptance region", "rr-t rr-t-acc"))
-    out.append(text(ax, BASE - 8, "(do not reject H₀)", "rr-t rr-t-acc rr-small"))
+    # drawn last, so its halo sits over any marker line that crosses it
+    acc_label = [text(ax, BASE - 22, "Acceptance region", "rr-t rr-t-acc"),
+                 text(ax, BASE - 8, "(do not reject H₀)", "rr-t rr-t-acc rr-small")]
     for a, b in rej:
         at_left = a == lo
         x = L + 2 if at_left else R - 2
         out.append(text(x, TOP - 14, "Rejection region", "rr-t rr-t-rej", "start" if at_left else "end"))
         out.append(text(x, TOP, tail_txt, "rr-t rr-t-rej rr-small", "start" if at_left else "end"))
+    if many:                   # several statistics on one law (the effects of a factorial)
+        is_rej = lambda v: (v <= crits[0] or v >= crits[1]) if tail == "two" else v >= crits[0] if tail == "right" else v <= crits[0]
+        out += observed_many(many, lo, hi, sx) + acc_label
+        out.append(text(W / 2, H - 8, axis_name(spec), "rr-t rr-small"))
+        return out, [(n, v, spec_val, is_rej(v)) for n, v, spec_val in many], crits
     # the observed value
     name = spec.get("name", "")
     label = "%s = %s" % (name, spec["stat"].replace("-", "−")) if name else spec["stat"]
@@ -256,8 +267,53 @@ def continuous(spec):
         x = R if right else L
         out.append('<path class="rr-obs-mark" d="M%.1f,%d l%d,-7 v14 Z"/>' % (x + (6 if right else -6), BASE - 40, -10 if right else 10))
         out.append(text(x - (8 if right else -8), BASE - 52, label + (" →" if right else ""), "rr-t rr-t-obs", "end" if right else "start"))
+    out += acc_label
     out.append(text(W / 2, H - 8, axis_name(spec), "rr-t rr-small"))
     return out, reject, crits
+
+
+def parse_stats(spec):
+    """stats=A:635.25,B:210.58 -> [(name, value, as printed)]"""
+    out = []
+    for item in spec["stats"].split(","):
+        n, _, v = item.rpartition(":")
+        out.append((n, float(v.replace("−", "-")), v.replace("-", "−")))
+    return out
+
+
+def observed_many(many, lo, hi, sx):
+    """Markers for several observed values: those close together share one label; those off the
+    scale share one arrow."""
+    out, inside, beyond = [], sorted((sx(v), n) for n, v, _ in many if lo <= v <= hi), [n for n, v, _ in many if v > hi]
+    groups = []
+    for x, n in inside:
+        if groups and x - groups[-1][-1][0] < 30:
+            groups[-1].append((x, n))
+        else:
+            groups.append([(x, n)])
+    for i, g in enumerate(groups):
+        x = sum(p[0] for p in g) / len(g)
+        y = TOP + 16 + (18 if i % 2 else 0)
+        for px, _ in g:
+            out.append('<line class="rr-obs" x1="%.1f" y1="%d" x2="%.1f" y2="%d"/>' % (px, y + 6, px, BASE))
+            out.append('<path class="rr-obs-mark" d="M%.1f,%d l-5,9 h10 Z"/>' % (px, BASE + 1))
+        anchor = "start" if x < L + 50 else "end" if x > R - 50 else "middle"
+        names = [p[1] for p in g]
+        lab = ", ".join(names) if len(", ".join(names)) <= 20 else "%s and %d more" % (names[0], len(names) - 1)
+        out.append(text(x, y, lab, "rr-t rr-t-obs", anchor))
+    if beyond:
+        out.append('<path class="rr-obs-mark" d="M%.1f,%d l-10,-7 v14 Z"/>' % (R + 6, BASE - 40))
+        lines, cur = [], ""
+        for n in beyond:
+            cur2 = (cur + ", " + n) if cur else n
+            if len(cur2) > 16 and cur:
+                lines.append(cur + ","); cur = n
+            else:
+                cur = cur2
+        lines.append(cur + " →")
+        for k, ln in enumerate(lines):
+            out.append(text(R - 8, BASE - 52 - 16 * (len(lines) - 1 - k), ln, "rr-t rr-t-obs", "end"))
+    return out
 
 
 def axis_name(spec):
@@ -358,6 +414,19 @@ def figure(raw):
         body, reject, crits = discrete(spec)
         height = H + 26
     part = spec.get("part", "")
+    if isinstance(reject, list):           # several statistics
+        name = spec.get("name", "")
+        rej = ["%s (%s)" % (n, p) for n, _, p, r in reject if r]
+        acc = ["%s (%s)" % (n, p) for n, _, p, r in reject if not r]
+        cap = ""
+        if rej: cap += "In the rejection region (reject H₀): %s. " % ", ".join(rej)
+        if acc: cap += "In the acceptance region (do not reject H₀): %s." % ", ".join(acc)
+        cap = (part + " " + cap).strip()
+        uid = "rr-" + hashlib.sha1(raw.encode()).hexdigest()[:8]
+        svg = ('<svg viewBox="0 0 %d %d" role="img" aria-labelledby="%s"><title id="%s">%s</title>%s</svg>'
+               % (W, height, uid, uid, esc(axis_name(spec) + ". " + cap), "".join(body)))
+        return '<figure class="rr">%s<figcaption>%s</figcaption></figure>' % (svg, esc(cap)), \
+            "/".join(("R:" if r else "a:") + n for n, _, _, r in reject)
     stat = spec["stat"].replace("-", "−")
     name = spec.get("name", "")
     if reject == "nodecision":
@@ -401,7 +470,7 @@ def main():
         if changed: stale.append(p.relative_to(ROOT))
         if verbose:
             for raw, rej in found:
-                print("%-60s %s  %s" % (p.relative_to(ROOT), {True: "REJECT", False: "accept", "nodecision": "no decision"}[rej], raw))
+                print("%-60s %s  %s" % (p.relative_to(ROOT), rej if isinstance(rej, str) else {True: "REJECT", False: "accept", "nodecision": "no decision"}[rej], raw))
     if stale and not apply:
         print("rejection-region figures out of date (run with --apply):", *stale)
         sys.exit(1)
