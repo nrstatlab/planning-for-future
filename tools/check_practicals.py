@@ -37,7 +37,6 @@ TEMPLATE = {
     "applied-statistics": S,
     "applied-statistics-ii": S,
     "computational-statistics-and-r-programming": P,
-    "computational-statistics-and-r-programming-2023": P,
     "data-handling-using-r": P,
     "data-science-using-python": P,
     "descriptive-statistics": S,

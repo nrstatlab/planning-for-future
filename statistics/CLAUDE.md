@@ -70,14 +70,10 @@ time could reproduce it without external help.
 
 ## Course status notes
 
-- The **`computational-statistics-and-r-programming-2023`** directory is a
-  deliberate, *temporary* duplicate of the current `computational statistics and
-  r programming` course. It is to be **kept until about January 2027**, after
-  which the entire `…2023` course (its unit/index/syllabus/practical files and
-  its line in `tools/course_catalogue.py`) should be **removed**, leaving
-  redirect stubs at its old URLs to the current course. Until then, keep
-  both in sync when adding shared R content. Do the removal as its own PR and
-  confirm before merging — do not delete it earlier without the user's say-so.
+- The **`computational-statistics-and-r-programming-2023`** course was withdrawn
+  on the owner's instruction (December 2026). Its folder now holds only noindex
+  redirect stubs to `computational-statistics-and-r-programming`; do not add
+  content there or register it again.
 
 ## Content rules (owner, 15 October 2026) — apply to Statistics, Data Science and exam pages
 

@@ -45,7 +45,6 @@ SM = S + "statistical-methods/"
 ECO = S + "econometrics/"
 MVA = S + "multivariate-analysis/"
 CSR = S + "computational-statistics-and-r-programming/"
-CSR23 = S + "computational-statistics-and-r-programming-2023/"
 TS = D + "time-series/"
 ML = D + "machine-learning/"
 
@@ -194,10 +193,8 @@ UNITS = [
         (11, 14, "r-basics", [(CSR + "unit1.html", r"[Aa]rithmetic")]),
         (14, 15, "r-funcs", [(CSR + "unit1.html", r"[Mm]atri")]),
         (15, 17, "r-built", [(CSR + "unit1.html", r"is\.na|NA\b")]),
-        # Loops are taught only in the 2023 revision of the R course, which is to
-        # be retired (statistics/CLAUDE.md); when it goes, ugc_map.py fails on this
-        # row rather than silently keeping a dead link.
-        (17, 18, "r-control", [(CSR23 + "unit4.html", r"for \(|while \(")]),
+        # Loops were taught only in the withdrawn 2023 revision of the R course.
+        (17, 18, "r-control", []),
         (18, 22, "r-data", [(CSR + "unit1.html", r"rep\(|seq\(")]),
         (22, 25, "r-list", [(CSR + "unit1.html", r"[Ff]actor")]),
         (25, 27, "r-frames", [(CSR + "unit1.html", r"[Dd]ata [Ff]rame")]),
