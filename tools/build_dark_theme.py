@@ -191,7 +191,9 @@ def resolve(value, toks):
 
 
 # Rules that are already dark by design, or that the chrome's own sheet owns.
-SKIP_SEL = re.compile(r"\.sitenav|\.sitefoot|\.nav-skip|::selection|:root")
+# The rejection-region figures (.rr-*) sit on the light panel every inline SVG
+# keeps in dark mode (dark_theme_extra.css), so their light colours stay.
+SKIP_SEL = re.compile(r"\.sitenav|\.sitefoot|\.nav-skip|::selection|:root|\.rr-")
 
 
 def map_decl(prop, value, toks):
