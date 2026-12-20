@@ -23,6 +23,8 @@ const { chromium } = require('playwright');
 const args = process.argv.slice(2);
 const BASE = args.find((a) => a.startsWith('http')) || 'http://127.0.0.1:8813';
 const SHOTS = (args.find((a) => a.startsWith('--shots=')) || '').split('=')[1];
+const ONLY = ((args.find((a) => a.startsWith('--only=')) || '').split('=')[1] || '').split(',').filter(Boolean);   // e.g. --only=joe,frank
+const DEBUG = !!process.env.ATLAS_DEBUG;
 const MJ = process.env.MATHJAX_DIR, PLOTLY = process.env.PLOTLY_FILE;
 const ROOT = path.resolve(__dirname, '..');
 const A = require(path.join(ROOT, 'assets', 'atlas-lib.js'));
@@ -102,7 +104,9 @@ async function setParam(page, k, v) {
     (await page.$$eval('#at-fit-out a', (a) => a.map((x) => x.getAttribute('href')))).forEach((h) => links.add(h));
 
     for (const d of A.list) {
-      const t0 = Date.now();
+      if (ONLY.length && !ONLY.includes(d.id)) continue;
+      const t0 = Date.now(), e0 = errors.length;
+      const lap = (what) => { if (DEBUG) console.log(d.id, what, ((Date.now() - t0) / 1000).toFixed(1) + ' s'); };
       await openDist(page, d.id);
       const tri = d.kind === 'c3' || d.kind === 'd3';
       const sum = await page.textContent('#at-summary');
@@ -116,6 +120,7 @@ async function setParam(page, k, v) {
           if (!err && /NaN|undefined/.test(s)) fail(d.id + ' ' + q.k + '=' + v + ': summary shows ' + s.match(/.{0,30}(NaN|undefined).{0,10}/)[0]);
         }
         await setParam(page, q.k, q.def);
+        lap('slider ' + q.k);
       }
       if (!tri) {
         // conditional slider
@@ -132,6 +137,7 @@ async function setParam(page, k, v) {
           if (!m || !(+m[1] >= 0 && +m[1] <= 1.00001)) fail(d.id + ' region ' + rt + ': ' + po.slice(0, 100));
           const tot = po.match(/total probability as ([0-9.]+)/);
           if (!tot || Math.abs(+tot[1] - 1) > 1e-3) fail(d.id + ' region ' + rt + ': total ' + (tot && tot[1]));
+          lap('region ' + rt);
         }
       }
       await page.fill('#at-sim-n', '500');
@@ -143,6 +149,7 @@ async function setParam(page, k, v) {
       if (mj.length) fail(d.id + ': MathJax error ' + mj[0]);
       const secs = (Date.now() - t0) / 1000;
       if (secs > 25) fail(d.id + ': took ' + secs.toFixed(1) + ' s');
+      if (errors.length > e0) { fail(d.id + ': script error ' + errors[e0]); errors.length = e0; }
     }
     if (errors.length) fail('script errors at 1280: ' + errors.slice(0, 5).join(' | '));
     await ctx.close();

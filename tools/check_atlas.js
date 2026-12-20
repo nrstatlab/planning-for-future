@@ -37,7 +37,7 @@ for (const c of REF.cases) {
   else if (c.what === 'cdf') got = d.cdf(at[0], at[1], p);
   else if (c.what === 'tau') got = d.tau(p);
   else if (c.what === 'rhoS') got = d.rhoS(p);
-  else if (c.what === 'pdf3') got = d.pdf3(at[0], at[1], at[2], p, d.prep(p));
+  else if (c.what === 'pdf3') got = d.pdf3(at[0], at[1], at[2], p, d.prep ? d.prep(p) : null);
   else if (c.what === 'pmf3') got = d.pmf3(at[0], at[1], at[2], p, d.prep ? d.prep(p) : null);
   const tol = (LOOSE[c.id] || 1e-9) * Math.max(1, Math.abs(c.value));
   ok(Math.abs(got - c.value) <= tol, `${c.what} ${c.id} ${JSON.stringify(p)} at ${JSON.stringify(at)}: atlas ${fmt(got)}, reference ${fmt(c.value)}`);
@@ -68,10 +68,11 @@ for (const q of REF.probs) {
 // A finite window cannot hold quite all of the variance when the fourth moment is infinite
 // (Mardia's Pareto with a = 3 loses about 2 parts in 100,000), so that law gets a slightly looser check;
 // such laws also get no variance check on the simulated sample.
-const HEAVY = { 'mardia-pareto': 2e-5 };
+const HEAVY = { 'mardia-pareto': 2e-5, lomax2: 2e-5, pearson7: 2e-5, 'skew-t': 2e-5 };
 function noFourth(d, p) {
   return (d.id === 'student-t' && p.nu <= 4) || (d.id === 'mardia-pareto' && p.a <= 4) ||
-    (d.id === 'inv-dirichlet' && p.a3 <= 4) || d.id === 'cauchy';
+    (d.id === 'inv-dirichlet' && p.a3 <= 4) || d.id === 'cauchy' || (d.id === 'lomax2' && p.a <= 4) ||
+    (d.id === 'pearson7' && p.m <= 3) || (d.id === 'skew-t' && p.nu <= 4);
 }
 
 const checkWindow = (d, p) => A.window(d, p);
@@ -125,7 +126,14 @@ for (const d of A.list) {
       kibble: (t, q) => Math.exp((q.al - 1) * Math.log(t) - t - lg(q.al)),
       mckay: (t, q) => Math.exp(q.p * Math.log(q.a) + (q.p - 1) * Math.log(t) - q.a * t - lg(q.p)),
       dirichlet: (t, q) => Math.exp(lg(q.a1 + q.a2 + q.a3) - lg(q.a1) - lg(q.a2 + q.a3) + (q.a1 - 1) * Math.log(t) + (q.a2 + q.a3 - 1) * Math.log(1 - t)),
-      'gumbel-exp': (t) => Math.exp(-t), 'mardia-pareto': (t, q) => q.a / q.t1 * Math.pow(t / q.t1, -q.a - 1)
+      'gumbel-exp': (t) => Math.exp(-t), 'mardia-pareto': (t, q) => q.a / q.t1 * Math.pow(t / q.t1, -q.a - 1),
+      'gumbel-exp2': (t) => Math.exp(-t), 'gumbel-exp3': (t) => Math.exp(-t),
+      'hougaard-weibull': (t, q) => q.b1 / q.s1 * Math.pow(t / q.s1, q.b1 - 1) * Math.exp(-Math.pow(t / q.s1, q.b1)),
+      lomax2: (t, q) => q.a / q.t1 * Math.pow(1 + t / q.t1, -q.a - 1),
+      laplace2: (t, q) => Math.exp(-Math.SQRT2 * Math.abs(t) / q.s1) / (Math.SQRT2 * q.s1),
+      'olkin-liu': (t, q) => Math.exp(lg(q.a + q.c) - lg(q.a) - lg(q.c) + (q.a - 1) * Math.log(t) + (q.c - 1) * Math.log(1 - t)),
+      'fgm-normal': (t) => Math.exp(-0.5 * t * t) / Math.sqrt(2 * Math.PI),
+      'bev-logistic': (t) => Math.exp(-t - Math.exp(-t)), 'bev-mixed': (t) => Math.exp(-t - Math.exp(-t))
     };
     const mr = d.range(p);
     [0.25, 0.5, 0.75].forEach(f => {
@@ -168,7 +176,8 @@ function checkTri(d, p, label) {
     }
   } else {
     const n = 90, lo = [r.x[0], r.y[0], r.z[0]], hi = [r.x[1], r.y[1], r.z[1]];
-    if (d.id !== 'tri-dirichlet') for (let a = 0; a < 3; a++) { const wd = hi[a] - lo[a]; lo[a] -= wd; hi[a] += wd; }
+    // widen the range on each side where the law has probability beyond it (not below 0 for a positive law)
+    if (d.id !== 'tri-dirichlet' && !d.bounded3) for (let a = 0; a < 3; a++) { const wd = hi[a] - lo[a]; if (lo[a] !== 0) lo[a] -= wd; hi[a] += wd; }
     const h = [0, 1, 2].map(a => (hi[a] - lo[a]) / n), vol = h[0] * h[1] * h[2];
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
       const v = [lo[0] + (i + 0.5) * h[0], lo[1] + (j + 0.5) * h[1], lo[2] + (k + 0.5) * h[2]];

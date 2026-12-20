@@ -49,6 +49,10 @@
     cholesky: [C + 'multivariate-analysis/unit1.html#generating-a-multivariate-normal-sample', 'Generating a multivariate normal sample'],
     mle: [C + 'multivariate-analysis/unit1.html#5-random-sampling-from-a-multivariate-normal', 'Estimating the mean vector and dispersion matrix'],
     mardia: [C + 'multivariate-analysis/unit1.html#6-checking-multivariate-normality-mardias-tests', "Mardia's tests of multivariate normality"],
+    weibull: [C + 'theoretical-continuous-distributions/unit2.html#7-weibull-distribution', 'Weibull distribution'],
+    laplace: [C + 'theoretical-continuous-distributions/unit2.html#8-laplace-double-exponential-distribution', 'Laplace (double exponential) distribution'],
+    compound: [C + 'distribution-theory/unit2.html#6-compound-distributions', 'Compound distributions'],
+    extreme: [C + 'distribution-theory/unit4.html#the-gumbel-extreme-value-limit', 'The Gumbel (extreme-value) limit'],
     logisticd: null
   };
   const learnLink = (k) => (LEARN[k] ? '<a href="' + LEARN[k][0] + '">' + LEARN[k][1] + '</a>' : '');
@@ -93,6 +97,11 @@
       node.innerHTML = '<p class="at-note">The figures need the Plotly library, which did not load. The numbers below are still worked out.</p>';
       return;
     }
+    // A 3-D scene whose traces change type (surface, isosurface, bars) can be left half-updated by
+    // Plotly.react while it is picking under the mouse: start such a figure afresh instead.
+    const kinds = traces.map((t) => t.type).join(',');
+    if (node.dataset.kinds && node.dataset.kinds !== kinds && node.data) Plotly.purge(node);
+    node.dataset.kinds = kinds;
     Plotly.react(node, traces, layout, CFG);
   }
   function seq(lo, hi, n) { const out = []; for (let i = 0; i < n; i++) out.push(lo + (hi - lo) * i / (n - 1)); return out; }
@@ -245,7 +254,7 @@
     } else {
       const zmax = Math.max.apply(null, g.z.map((r) => Math.max.apply(null, r)));
       traces = [{ type: 'surface', x: g.x, y: g.y, z: g.z, colorscale: 'Viridis', showscale: false,
-        cmin: 0, cmax: zmax, contours: { z: { show: true, usecolormap: true, project: { z: true } } },
+        cmin: 0, cmax: zmax, contours: { z: { show: isFlat(g.z) === null, usecolormap: true, project: { z: true } } },
         hovertemplate: 'x %{x:.3f}<br>y %{y:.3f}<br>f %{z:.4f}<extra></extra>' }];
     }
     if (S.sim) {
@@ -280,6 +289,17 @@
   }
 
   /* ---------- contour map with regression curves, region and points ---------- */
+  /* Plotly cannot choose contour levels for a flat surface (the independence copula): give it levels. */
+  function isFlat(z) {
+    let lo = Infinity, hi = -Infinity;
+    z.forEach((r) => r.forEach((v) => { if (isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } }));
+    return !(hi - lo > 1e-9 * Math.max(Math.abs(hi), 1e-300)) ? (isFinite(hi) ? hi : 0) : null;
+  }
+  function contourLevels(tr) {
+    const f = isFlat(tr.z);
+    if (f !== null) { tr.autocontour = false; tr.contours.start = f - 0.5; tr.contours.end = f + 0.5; tr.contours.size = 0.25; tr.zmin = f - 1; tr.zmax = f + 1; delete tr.ncontours; }
+    return tr;
+  }
   function regressionCurve(along) {
     const d = S.d, p = S.p, r = d.range(p);
     const lo = along === 'y' ? r.x[0] : r.y[0], hi = along === 'y' ? r.x[1] : r.y[1];
@@ -306,8 +326,8 @@
         hovertemplate: 'x %{x}<br>y %{y}<extra></extra>' });
     } else {
       const g = A.grid(d, p, 90);
-      traces.push({ type: 'contour', x: g.x, y: g.y, z: g.z, colorscale: 'Viridis', showscale: false, ncontours: 14,
-        contours: { coloring: 'heatmap' }, line: { width: 0.5 }, hovertemplate: 'x %{x:.3f}<br>y %{y:.3f}<br>f %{z:.4f}<extra></extra>' });
+      traces.push(contourLevels({ type: 'contour', x: g.x, y: g.y, z: g.z, colorscale: 'Viridis', showscale: false, ncontours: 14,
+        contours: { coloring: 'heatmap' }, line: { width: 0.5 }, hovertemplate: 'x %{x:.3f}<br>y %{y:.3f}<br>f %{z:.4f}<extra></extra>' }));
     }
     if ($('at-show-reg').checked) {
       const ry = regressionCurve('y'), rx = regressionCurve('x');
@@ -430,8 +450,8 @@
     let tr2;
     if (d.kind === 'c3') {
       const xs = seq(r.x[0], r.x[1], 70), ys = seq(r.y[0], r.y[1], 70);
-      tr2 = { type: 'contour', x: xs, y: ys, z: ys.map((y) => xs.map((x) => d.pdf3(x, y, S.sliceAt, p, pr))), colorscale: 'Viridis', showscale: false,
-        contours: { coloring: 'heatmap' }, line: { width: 0.5 }, hovertemplate: 'x %{x:.3f}<br>y %{y:.3f}<br>f %{z:.4f}<extra></extra>' };
+      tr2 = contourLevels({ type: 'contour', x: xs, y: ys, z: ys.map((y) => xs.map((x) => d.pdf3(x, y, S.sliceAt, p, pr))), colorscale: 'Viridis', showscale: false,
+        contours: { coloring: 'heatmap' }, line: { width: 0.5 }, hovertemplate: 'x %{x:.3f}<br>y %{y:.3f}<br>f %{z:.4f}<extra></extra>' });
     } else {
       const xs = [], ys = [];
       for (let i = r.x[0]; i <= r.x[1]; i++) xs.push(i);
@@ -494,7 +514,7 @@
     plot('at-cond-plot', [tr, { type: 'scatter', mode: 'lines', x: [cd.mean, cd.mean], y: [0, top], line: { color: c.curve, dash: 'dash', width: 2 }, hoverinfo: 'skip' }],
       baseLayout(c, { margin: { l: 50, r: 12, t: 30, b: 40 }, title: { text: (d.kind === 'd' ? 'P(' : 'f(') + of.toLowerCase() + ' | ' + given + ' = ' + fmt(at, 3) + ')', font: { size: 13 } },
         xaxis: axis(c, of.toLowerCase()), yaxis: axis(c, '', { rangemode: 'tozero' }) }));
-    let h = '<p class="at-result">E(' + of + ' | ' + given + ' = ' + fmt(at, 3) + ') = <strong>' + fmt(cd.mean) + '</strong>, &nbsp; Var(' + of + ' | ' + given + ' = ' + fmt(at, 3) + ') = <strong>' + fmt(cd.var) + '</strong></p>';
+    let h = '<p class="at-result">E(' + of + ' | ' + given + ' = ' + fmt(at, 3) + ') = <strong>' + fmt(Math.abs(cd.mean) < 1e-10 * Math.sqrt(Math.max(cd.var, 1e-300)) ? 0 : cd.mean) + '</strong>, &nbsp; Var(' + of + ' | ' + given + ' = ' + fmt(at, 3) + ') = <strong>' + fmt(cd.var) + '</strong></p>';
     if (closed) h += '<p class="at-small">The regression of ' + of + ' on ' + given + ' is known in closed form; at this point it gives ' + fmt(closed(at, p)) + ', the same as the mean of the curve above.</p>';
     else h += '<p class="at-small">This law has no simple formula for the regression of ' + of + ' on ' + given + '; the mean is found by integrating the conditional ' + (d.kind === 'd' ? 'probabilities' : 'density') + ' numerically.</p>';
     h += learnLine(['conditional', 'condexp']);
