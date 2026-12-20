@@ -9,8 +9,8 @@ The site sets out its practicals in one of two ways, the way a practical record 
 A practical is an <h2> section that has any of these headings as an <h3>. Each one must
 have exactly the five <h3> headings of its paper's structure, numbered and in order, and
 no other <h3>: anything more (a check in R, a working table, a note) goes in a box inside
-one of the five. A practical whose Calculation starts from a blank working table (for the reader
-to fill) must open its Result with the same table completed ("Completed working table"). Every live page must be in TEMPLATE, so a new course has to choose; each
+one of the five. A blank working table (for the reader to fill) closes the Formula; the same
+table completed ("Completed working table") closes the Calculation; the Result holds neither. Every live page must be in TEMPLATE, so a new course has to choose; each
 must have at least one practical; and "Procedure", the old third heading, must be gone,
 from the headings and from the page's own account of its structure.
 
@@ -102,13 +102,18 @@ def check_page(name, page, kind):
         expect = [f"{i}. {h}" for i, h in enumerate(want, 1)]
         if heads != expect:
             bad.append(f"{name}: \"{text(title)[:60]}\" has {heads}; a {kind} practical has {expect}")
-        # A blank working table in the Calculation is for the reader to fill; the Result must
-        # open with the same table completed, so there is something to check the work against.
-        if re.search(r"<strong>Blank working table", section):
-            res = re.split(r"<h3\b[^>]*>\s*5\.\s*Result\s*</h3>", section)
-            if len(res) != 2 or not re.match(r"\s*<p><strong>Completed working table</strong>", res[1]):
-                bad.append(f"{name}: \"{text(title)[:60]}\" has a blank working table, but its Result "
-                           "does not open with the completed table")
+        # A blank working table closes the Formula (for the reader to fill); the same table,
+        # completed, closes the Calculation; the Result states only the decision.
+        if "working table</strong>" in section:
+            secs = dict(zip([NUMBERED.sub(r"\2", text(h)) for h in H3.findall(section)], re.split(r"<h3\b[^>]*>.*?</h3>", section, flags=re.S)[1:]))
+            tail = lambda s: re.sub(r"<!--.*?-->", "", s, flags=re.S).rstrip()
+            ok = (re.search(r"<p><strong>Blank working table[^<]*</strong>.*?</table>(?:</div>)?$", tail(secs.get("Formula", "")), re.S)
+                  and re.search(r"<p><strong>Completed working table</strong>:</p>(?:(?!<p>).)*</table>(?:</div>)?$", tail(secs.get("Calculation", "")), re.S)
+                  and "working table</strong>" not in secs.get("Result", "")
+                  and "Blank working table" not in secs.get("Calculation", ""))
+            if not ok:
+                bad.append(f"{name}: \"{text(title)[:60]}\": the blank working table must close the Formula, "
+                           "the completed table must close the Calculation, and the Result must hold neither")
     if practicals == 0:
         bad.append(f"{name}: no practical with the {kind} structure was found")
     if re.search(r"<h3\b[^>]*>\s*\d+\.\s*Procedure\s*</h3>", body):

@@ -117,12 +117,12 @@ time could reproduce it without external help.
   `tools/check_stats3d_page.js`. Every result links to the course section that teaches it, and
   uses the courses' definitions: the (n+1)p quartile rule, Spearman with the tie correction,
   and "reject" / "do not reject" H0.
-- **Practicals: blank table in, completed table out** (owner, 20 December 2026). A statistical
-  practical's "4. Calculation" may start from a *blank working table* for the student to copy and
-  fill; its "5. Result" must then open with the same table completed ("Completed working table"),
-  every cell filled and every number agreeing with the working above it. The working in the
-  Calculation must add up to what the table shows (keep enough figures in a recurrence; round only
-  the answers). `tools/check_practicals.py` fails a practical that has the first without the second.
+- **Practicals: where the working tables go** (owner, 20 December 2026). In a statistical
+  practical the *blank working table* (for the student to copy and fill) closes "3. Formula"; the
+  same table completed ("Completed working table", every cell filled) closes "4. Calculation",
+  after the working; "5. Result" states only the decision or conclusion. The working must add up
+  to what the table shows (keep enough figures in a recurrence; round only the answers).
+  `tools/check_practicals.py` fails a practical that breaks this.
 - **Distribution atlas** (owner, 17 December 2026): `3d-statistics/atlas.html`, under the 3D
   Statistics menu. 43 bivariate and trivariate laws in phase 1 (normal and elliptical, lifetime,
   gamma, beta/Pareto, copulas, discrete, trivariate); later phases add families until the atlas
