@@ -212,6 +212,14 @@ Run the t-test in its variants and the chi-square test of independence in R, and
 
 **In R**, `03_hypothesis_tests.R`:
 
+<p><strong>Hypotheses</strong> (level of significance \(\alpha = 0.05\)):</p>
+<ul>
+<li>Two-sample (pooled and Welch): \(H_0: \mu_A = \mu_B\), the two groups have the same mean score; \(H_1: \mu_A \ne \mu_B\) (two-tailed).</li>
+<li>Variances: \(H_0: \sigma_A^{2} = \sigma_B^{2}\); \(H_1\): they differ (two-tailed F on (9, 9) df).</li>
+<li>One-sample: \(H_0: \mu_A = 80\); \(H_1: \mu_A \ne 80\) (two-tailed, df 9). The paired call only shows the syntax: these two groups are independent, so its result is not read.</li>
+<li>\(\chi^{2}\): \(H_0\): region and purchase type are independent; \(H_1\): they are associated (right-tailed, df 2).</li>
+</ul>
+
 1. **Enter the two groups.**
 2. **Run the pooled two-sample t-test.**
 3. **Run Welch's test, and check the equal-variance assumption.**
@@ -260,6 +268,16 @@ The pooled test has 18 degrees of freedom and Welch's 16.503: the same t, 4.7541
 against a slightly different distribution. The chi-square test's expected counts are all 33.33
 or 66.67, so none is below 5.
 
+<!-- rr dist=t df=18 crit=2.101 stat=4.7541 name=t "part=Pooled t:" -->
+
+<!-- rr dist=t df=16.503 crit=2.115 stat=4.7541 name=t "part=Welch t:" -->
+
+<!-- rr dist=f df1=9 df2=9 tail=right alpha=0.025 crit=4.03 stat=1.8618 name=F "part=Variances:" -->
+
+<!-- rr dist=t df=9 crit=2.262 stat=0.919 name=t "part=One-sample, μ = 80:" -->
+
+<!-- rr dist=chi2 df=2 tail=right crit=5.991 stat=9.75 name=χ² "part=Region × purchase type:" -->
+
 <div class="concept" markdown="1">
 <span class="label">RESULT</span>
 
@@ -280,6 +298,11 @@ Fit and read a simple linear regression in R with `lm()`.
 ### 3. Steps
 
 **In R**, `04_regression.R`:
+
+<p><strong>Hypotheses</strong> (level of significance \(\alpha = 0.05\)):</p>
+<ul>
+<li>\(H_0: \beta_1 = 0\): study hours have no linear effect on the score; \(H_1: \beta_1 \ne 0\) (the F on (1, 8) df is right-tailed and equals \(t^{2}\)).</li>
+</ul>
 
 1. **Enter the hours and scores.**
 2. **Measure the correlation, and plot the points.**
@@ -325,6 +348,8 @@ slope's t. Both hold here: 0.997904² = 0.995812, and 43.615² = 1902.26.
 1.0847, and its t as 39.671. R prints 0.70111 and 61.38, and by hand
 SE = 0.8961 × √(1/10 + 6.5²/82.5) = 0.7011. The slope's figures were right. The second plot is the
 four diagnostic plots, from `plot(model)`.
+
+<!-- rr dist=f df1=1 df2=8 tail=right crit=5.32 stat=1902 name=F "part=The regression:" -->
 
 <div class="concept" markdown="1">
 <span class="label">RESULT</span>
@@ -983,6 +1008,12 @@ Decompose, difference, identify, fit, check and forecast a seasonal series with 
 
 **In R**, `16_arima.R`:
 
+<p><strong>Hypotheses</strong> (level of significance \(\alpha = 0.05\)):</p>
+<ul>
+<li>Ljung–Box on the residuals: \(H_0\): the residuals are white noise (no autocorrelation up to the lag tested); \(H_1\): some autocorrelation remains (right-tailed \(\chi^{2}\), df 22).</li>
+<li>The ADF and KPSS tests have their own tables; for ADF \(H_0\) is a unit root (not stationary), for KPSS \(H_0\) is stationarity.</li>
+</ul>
+
 1. **Load and plot the series, and take logs.**
 2. **Decompose it.**
 3. **Test for stationarity.**
@@ -1040,6 +1071,8 @@ constant level, also p below 0.01: the series is trend-stationary.
 The script's ACF after differencing is of `d12`, after both the ordinary and the seasonal
 difference. What is left is a spike at lag 1 (−0.34) and one at lag 12 (−0.39): the pattern of an
 MA(1) and a seasonal MA(1) term, which is the model `auto.arima()` then picks.
+
+<!-- rr dist=chi2 df=22 tail=right crit=33.92 stat=26.446 name=Q* "part=Ljung–Box:" -->
 
 <div class="concept" markdown="1">
 <span class="label">RESULT</span>

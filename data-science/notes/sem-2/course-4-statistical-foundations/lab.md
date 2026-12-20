@@ -313,6 +313,14 @@ Estimate a mean with a stated confidence, and test hypotheses with the test the 
 
 ### 3. Steps
 
+<p><strong>Hypotheses</strong> (level of significance \(\alpha = 0.05\)):</p>
+<ul>
+<li>1. z-test: \(H_0: \mu = 70\) g, the machine fills to its target on average; \(H_1: \mu \ne 70\) g (two-tailed).</li>
+<li>2. t-test: \(H_0: \mu_A = \mu_B\), the two teaching methods give the same mean score; \(H_1: \mu_A \ne \mu_B\) (two-tailed, df 18).</li>
+<li>3. \(\chi^{2}\) test: \(H_0\): region and purchase type are independent; \(H_1\): they are associated (right-tailed, df 2).</li>
+<li>4. F-test: \(H_0: \sigma_A^{2} = \sigma_B^{2}\); \(H_1\): the variances differ (two-tailed; with the larger variance on top the upper 2.5 % point decides).</li>
+</ul>
+
 1. **Experiment 14: the sample.**
 2. **Confidence intervals, with t.**
 3. **Experiment 15: the steps of every test.**
@@ -348,6 +356,14 @@ Estimate a mean with a stated confidence, and test hypotheses with the test the 
 ### 5. Execution and Results
 
 {{output: course-4-stats/python/05_inference_hypothesis_tests.py}}
+
+<!-- rr dist=z crit=1.96 stat=2.5298 name=z "part=1. z-test:" -->
+
+<!-- rr dist=t df=18 crit=2.101 stat=4.7541 name=t "part=2. t-test:" -->
+
+<!-- rr dist=chi2 df=2 tail=right crit=5.991 stat=9.75 name=χ² "part=3. χ² test:" -->
+
+<!-- rr dist=f df1=9 df2=9 tail=right alpha=0.025 crit=4.03 stat=1.8618 name=F "part=4. F-test:" -->
 
 <div class="concept" markdown="1">
 <span class="label">RESULT</span>
